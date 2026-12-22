@@ -1,7 +1,7 @@
 import '@fontsource-variable/anybody/standard.css';
 import '@fontsource-variable/hanken-grotesk/index.css';
 import './style.css';
-import { Engine, type Slot, type SceneTextures } from './engine';
+import { Engine, type Frame, type Slot, type SceneTextures } from './engine';
 import * as S from './scenes';
 import { apply, clamp, hex, model, smooth, type Mat } from './math';
 import { payslip } from './payroll';
@@ -186,10 +186,12 @@ async function start() {
   const tick = (now: number, force?: number, simOnly = false) => {
     const raw = (now - last) / 1000; last = now;
     const dt = force ?? Math.min(raw, 1 / 30);
+    // Browsers all but stop a covered or background window. Such a gap says nothing about the machine's speed.
+    const paused = !force && raw > 0.25;
     time += dt;
 
     // Drop resolution, then shadows, when a machine cannot keep up.
-    if (!force && !document.hidden && time > 3) {
+    if (!force && !paused && !document.hidden && time > 3) {
       if (raw > 0.024) slow++; else fast++;
       if (slow + fast > 90) {
         if (slow > 55 && dpr > 0.8) { dpr = Math.max(0.8, dpr * 0.8); if (dpr < 1.1) engine.setShadowSize(1024); resize(); }
@@ -226,13 +228,16 @@ async function start() {
     state.burst.t += dt; state.ripple.t += dt;
 
     const a = slot(i, time), b = j === i ? a : slot(j, time);
-    engine.frame({
+    const frame: Frame = {
       a, b, dt, time, edge, groundA: grounds[i], groundB: grounds[j],
       pointer: [P.x, P.y, 0.62, P.on * (18 + P.speed * 75)],
       burst: [state.burst.x, state.burst.y, state.burst.t, state.burst.t < 3 ? state.burst.k : 0],
       ripple: [state.ripple.x, state.ripple.y, state.ripple.t, state.ripple.t < 5 ? 1 : 0],
       cam: state.cam, level: state.level, flip: smooth(state.flip), lit: [1, 0.3, 0.1], still: still.matches, simOnly,
-    });
+    };
+    // After a gap, let the rice catch up before it is shown.
+    if (paused) for (let k = 0; k < 40; k++) engine.frame({ ...frame, simOnly: true });
+    engine.frame(frame);
     drawLabels(edge > 0.5 ? j : i, edge > 0.5 ? b.mat : a.mat, edge > 0.5 ? clamp((edge - 0.86) * 7) : clamp(1 - edge * 7));
 
     const travel = Math.abs(scrollY - lastScroll); lastScroll = scrollY;
