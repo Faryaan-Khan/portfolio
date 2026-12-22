@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Faryaan Khan</title>
+<meta name="description" content="Faryaan Khan builds software by directing AI coding agents. Final-year computer science student at Albukhary International University in Malaysia, open to internships and graduate roles.">
+<meta name="theme-color" content="#f2411f">
+<meta property="og:title" content="Faryaan Khan">
+<meta property="og:description" content="A portfolio drawn in 132,192 grains of rice, one for every thousand price records in the Nasi Lemak Index.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://faryaan-khan.github.io/portfolio/">
+<meta property="og:image" content="https://faryaan-khan.github.io/portfolio/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#work">Skip to the projects</a>
+<canvas id="rice" aria-hidden="true"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<header>
+  <a href="#top">Faryaan Khan</a>
+  <nav aria-label="Main">
+    <a href="#work">Work</a>
+    <a href="#about">About</a>
+    <a href="#contact">Contact</a>
+    <button id="sound" type="button" aria-pressed="false">Sound off</button>
+  </nav>
+</header>
+
+<main>
+<section class="hero" id="top" data-scene="name" data-place="hero">
+  <h1><span>Faryaan</span> <span>Khan</span></h1>
+  <div class="hero-foot">
+    <p class="lead">I build software by directing AI coding agents. I decide what to build and how it should work, then review, test and ship what comes back.</p>
+    <p>Final-year computer science student at Albukhary International University in Malaysia, open to internships and graduate roles in AI engineering, product, solutions and data.</p>
+    <p class="rice-only">My name is spelled in <span data-count>132,192</span> grains of rice. Each one stands for <span data-per>1,000</span> price records in my Nasi Lemak Index, the first project below. <span class="mouse-only">Push them around.</span></p>
+  </div>
+</section>
+
+<section class="chapter" id="work" data-scene="malaysia"><div class="stick"><div class="text">
+  <h2><span>Nasi Lemak</span> <span>Index</span></h2>
+  <p class="lead">Where in Malaysia is it cheapest to shop for a plate of nasi lemak? 132 million government price records, cleaned with SQL and refreshed every night.</p>
+  <p>The taller and redder the state, the dearer the basket. By district the gap is wider: RM 21.00 in Kota Setar, RM 26.21 in Segambut.</p>
+  <p class="small">Median basket cost, 21 September to 14 December 2026. Peninsular states only: a state is priced when every item in the basket was surveyed there.</p>
+  <div class="links"><a href="https://nasi-lemak-index.streamlit.app">Open the live app</a><button type="button" data-open="d-nasi">How it works</button><a href="https://github.com/Faryaan-Khan/nasi-lemak-index">Code</a></div>
+</div></div></section>
+
+<section class="chapter" id="banjir" data-scene="flood"><div class="stick"><div class="text">
+  <h2><span>Banjir Alert</span> <span>Kedah</span></h2>
+  <p class="lead">Residents report floods from their phones, the cloud checks the reports, and alerts go only to the streets that need them.</p>
+  <fieldset>
+    <legend>Who gets woken up at 3 am? <span data-phones>One grain is one phone.</span></legend>
+    <label><input type="radio" name="audience" value="0.25"><span>Within 25 km <b>43,900</b></span></label>
+    <label><input type="radio" name="audience" value="0.5"><span>The district <b>16,700</b></span></label>
+    <label><input type="radio" name="audience" value="0.75" checked><span>Flooded streets <b>770</b></span></label>
+  </fieldset>
+  <p class="small">Phones alerted per flood, simulated with 200,000 synthetic subscribers. A research prototype built with Hammad Hassan and Maria Saibaa; I led development, architecture and evaluation.</p>
+  <div class="links"><a href="https://banjir-alert-kedah-79ee8.web.app">Open the live demo</a><button type="button" data-open="d-banjir">How it works</button><a href="https://github.com/Faryaan-Khan/flood-alert-kedah">Code</a></div>
+</div></div></section>
+
+<section class="chapter" id="dodofare" data-scene="globe"><div class="stick"><div class="text">
+  <h2><span>DodoFare</span></h2>
+  <p class="lead">Live flight prices worldwide, and a model that tells you whether to buy now or wait.</p>
+  <p>Search any two cities and it predicts the fare for every day until departure, names the best day to buy, and messages you when that day comes. The busiest routes refresh about every two minutes.</p>
+  <p class="small rice-only">The arcs are routes from DodoFare's own dashboard.<span class="mouse-only"> Drag to spin the globe.</span></p>
+  <div class="links"><a href="https://skyward-tv5y.onrender.com">Open the live site</a><button type="button" data-open="d-dodo">How it works</button><a href="https://github.com/Faryaan-Khan/dodofare">Code</a></div>
+</div></div></section>
+
+<section class="chapter" id="offerlens" data-scene="money"><div class="stick"><div class="text">
+  <h2><span>OfferLens</span> <span>MY</span></h2>
+  <p class="lead">What a Malaysian job offer is really worth, once EPF, SOCSO, EIS and tax have taken their share.</p>
+  <div class="control">
+    <label for="salary">Monthly salary <output id="gross" for="salary">RM 4,500</output></label>
+    <input id="salary" type="range" min="2000" max="15000" step="100" value="4500">
+    <p>You take home <b id="net">RM 3,895.25</b></p>
+  </div>
+  <p class="small">The heaps are to scale by volume. This runs the app's own payslip rules, with 2025 rates and basic reliefs only.</p>
+  <div class="links"><a href="https://faryaan-khan.github.io/offerlens-my/">Open the live app</a><button type="button" data-open="d-offer">How it works</button><a href="https://github.com/Faryaan-Khan/offerlens-my">Code</a></div>
+</div></div></section>
+
+<section class="chapter" id="auction" data-scene="cards"><div class="stick"><div class="text">
+  <h2><span>Anime Auction</span> <span>Draft</span></h2>
+  <p class="lead">A two-player bluffing game. One of you has seen the card. Both of you have to bid on it.</p>
+  <p>Play on one phone, against the computer, or online with ranked seasons. 326 characters, in French and English.</p>
+  <button class="control-button rice-only" id="flip" type="button">Show the card</button>
+  <div class="links"><a href="https://anime-encheres.pages.dev">Play it</a><button type="button" data-open="d-auction">How it works</button><a href="https://github.com/Faryaan-Khan/anime-encheres">Code</a></div>
+</div></div></section>
+
+<section class="chapter" id="hawker" data-scene="bowl"><div class="stick"><div class="text">
+  <h2><span>Hawker</span> <span>Ordering</span></h2>
+  <p class="lead">A food ordering system for a hawker centre, with an order engine written in Rust that runs entirely in your browser.</p>
+  <p>I'm building this one by the book: requirements first, then models, then one tested release at a time. Version 0.3 is live and you can browse the stalls. Ordering comes next.</p>
+  <div class="links"><a href="https://foodorder-system.vercel.app">Open the live app</a><button type="button" data-open="d-hawker">How it works</button><a href="https://github.com/Faryaan-Khan/FoodOrder-System-Requirements">Code</a></div>
+</div></div></section>
+
+<section class="chapter" id="about" data-scene="maze"><div class="stick"><div class="text">
+  <h2><span>How I</span> <span>work</span></h2>
+  <p class="lead">Most of my code is written with Claude Code. The product thinking, the plan, the review and the testing are mine, and I can explain every decision.</p>
+  <p>I'm in my final year at Albukhary International University in Alor Setar, where I co-founded Aletheia CS Club. We teach practical skills, from AI and robotics to Git, by building projects.</p>
+  <ul class="more">
+    <li><a href="https://github.com/Faryaan-Khan/MazeNavigator-">MazeNavigator</a> The maze on this page, with four ghosts that each hunt you by their own rule. Python and Pygame.</li>
+    <li><a href="https://resume-matcher-g7ezuzpx3s5zr7kcvfvrrc.streamlit.app">Resume / Job Matcher</a> A match score that shows its reasons: skills, meaning and keywords. Python and OpenAI embeddings.</li>
+  </ul>
+</div></div></section>
+
+<section class="chapter last" id="contact" data-scene="plate"><div class="stick"><div class="text">
+  <h2><span>Say</span> <span>hello</span></h2>
+  <p class="lead">I'm looking for an internship or graduate role where directing AI well is part of the job.</p>
+  <div class="links big"><a href="https://www.linkedin.com/in/faryaan-khan-63761b390">Message me on LinkedIn</a><a href="https://github.com/Faryaan-Khan">GitHub</a></div>
+  <p class="small">The rice is a particle simulation on your graphics card, written in TypeScript and WebGL2 without a 3D library. <a href="https://github.com/Faryaan-Khan/portfolio">Read the code</a>.</p>
+</div></div></section>
+</main>
+
+<dialog id="d-nasi" aria-labelledby="t-nasi"><article>
+  <button type="button" data-close>Close</button>
+  <h3 id="t-nasi">Nasi Lemak Index</h3>
+  <p class="lead">Malaysia publishes what its price inspectors record in shops around the country. I turned four years of that into answers a shopper can use.</p>
+  <h4>What it found</h4>
+  <ul>
+    <li>Where you shop matters more than which state you live in. The same basket costs 25% more in Segambut than in Kota Setar.</li>
+    <li>Wet markets charge about 11% more than supermarkets for the same item, in the same district and month.</li>
+    <li>Most prices don't move before festivals. A few do: red grapes rise 42% before Raya, shallots 30% before Chinese New Year.</li>
+    <li>For chicken, rice and onions, "next week costs the same as this week" beat a statistical forecast over a year of testing. The app uses whichever wins.</li>
+  </ul>
+  <h4>How it's built</h4>
+  <ul>
+    <li>DuckDB runs plain SQL straight on the parquet files, so 132 million rows need no database server.</li>
+    <li>GitHub Actions checks for new data four times a day and downloads only the files that changed. If a check fails, nothing is published.</li>
+    <li>Suspicious prices are flagged and kept, so the decision stays visible. Every published figure is a median from at least three shops.</li>
+  </ul>
+  <p class="tools">DuckDB, SQL, Python, GitHub Actions, Streamlit</p>
+</article></dialog>
+
+<dialog id="d-banjir" aria-labelledby="t-banjir"><article>
+  <button type="button" data-close>Close</button>
+  <h3 id="t-banjir">Banjir Alert Kedah</h3>
+  <p class="lead">In September 2024, floods in Kedah moved 8,066 people into 41 relief centres. News often reached residents late, through forwarded messages.</p>
+  <img src="./shots/banjir-desktop.webp" width="1440" height="900" loading="lazy" alt="The Banjir Alert Kedah map with relief centres and the nearest safe place">
+  <h4>What it does</h4>
+  <ul>
+    <li>Scores each report against river gauges, nearby reports, photo data and the reporter's record. In 20 simulated scenarios that cut admin work by 89 to 92%.</li>
+    <li>Alerts phones by map cell: about 770 per flood, where a 25 km circle would wake 43,900.</li>
+    <li>Guides people to the nearest open relief centre on a route that avoids reported flooding.</li>
+    <li>Resists fake reports. Of 150 simulated attacks, 1 got through with the defences on, and 112 without them.</li>
+  </ul>
+  <div class="pair"><img src="./shots/banjir-navigation.webp" width="640" height="1385" loading="lazy" alt="Turn-by-turn navigation to a relief centre"><img src="./shots/banjir-night.webp" width="640" height="1385" loading="lazy" alt="The map at night"></div>
+  <p class="small">These results come from simulation and local emulators. Relief centres in the demo are sample data. In a real flood, follow NADMA and call 999.</p>
+  <p class="tools">React, Firebase, Cloudflare Workers, MapLibre, k6</p>
+</article></dialog>
+
+<dialog id="d-dodo" aria-labelledby="t-dodo"><article>
+  <button type="button" data-close>Close</button>
+  <h3 id="t-dodo">DodoFare</h3>
+  <p class="lead">Fares tend to start high, bottom out six to eight weeks before departure, then climb. DodoFare learns where on that curve your trip is.</p>
+  <img src="./shots/dodofare.webp" width="1440" height="1000" loading="lazy" alt="The DodoFare dashboard: flight search, a globe with the route, and predicted price drops">
+  <h4>How it's built</h4>
+  <ul>
+    <li>One gradient-boosted model covers every route, because it predicts the price relative to what that route usually costs.</li>
+    <li>It trains on real fares as they come in, on top of two years of synthetic history that the site labels as demo data.</li>
+    <li>Refreshing and retraining run in the background behind a database lock, so visitors never wait and two servers never do the same work.</li>
+    <li>Alerts fire only on fares you can actually buy, at most once a day per trip.</li>
+  </ul>
+  <p class="tools">FastAPI, PostgreSQL, scikit-learn, globe.gl, Render</p>
+</article></dialog>
+
+<dialog id="d-offer" aria-labelledby="t-offer"><article>
+  <button type="button" data-close>Close</button>
+  <h3 id="t-offer">OfferLens MY</h3>
+  <p class="lead">Graduates compare offers by gross salary. RM 5,000 in Kuala Lumpur and RM 4,500 in Penang look different once rent and tax are paid.</p>
+  <img src="./shots/offerlens-overview.webp" width="1440" height="900" loading="lazy" alt="The OfferLens dashboard comparing three offers">
+  <h4>What it does</h4>
+  <ul>
+    <li>Works out take-home pay and what's left after living costs in each city.</li>
+    <li>Runs in reverse: enter the take-home you need and it gives the salary to ask for.</li>
+    <li>Adjusts living costs with each state's consumer price index, refreshed daily.</li>
+    <li>Works offline and keeps everything in your browser. There's no account and no server.</li>
+  </ul>
+  <img src="./shots/offerlens-take-home.webp" width="1440" height="900" loading="lazy" alt="The take-home calculator with a payslip breakdown">
+  <p class="tools">TypeScript, Vite, ApexCharts, Vitest, Playwright</p>
+</article></dialog>
+
+<dialog id="d-auction" aria-labelledby="t-auction"><article>
+  <button type="button" data-close>Close</button>
+  <h3 id="t-auction">Anime Auction Draft</h3>
+  <p class="lead">A bluffing game falls apart if someone can open the browser tools and see the card. So the card is never sent to them.</p>
+  <div class="pair"><img src="./shots/auction-home.webp" width="640" height="1385" loading="lazy" alt="The game's home screen"><img src="./shots/auction-bidding.webp" width="640" height="1385" loading="lazy" alt="Bidding on a hidden card against the computer"></div>
+  <h4>How it's built</h4>
+  <ul>
+    <li>All online play lives in a private Postgres schema. The browser can only call functions, and they return an empty card to anyone who shouldn't see it.</li>
+    <li>The rules exist twice, in TypeScript for offline play and in SQL for online. A test plays random games through both and compares every step.</li>
+    <li>The stronger computer player counts cards and plays out the rest of the game before every bid.</li>
+    <li>Ranked play has eight modes, six leagues and a fresh season every month.</li>
+  </ul>
+  <p class="tools">React, TypeScript, Supabase, PL/pgSQL, Cloudflare Pages</p>
+</article></dialog>
+
+<dialog id="d-hawker" aria-labelledby="t-hawker"><article>
+  <button type="button" data-close>Close</button>
+  <h3 id="t-hawker">Hawker Ordering</h3>
+  <p class="lead">A complete software engineering project, following Ian Sommerville's textbook from the first interview to the final release.</p>
+  <h4>How it's built</h4>
+  <ul>
+    <li>The rules for prices, carts and orders are written in Rust, compiled to WebAssembly and run in a Web Worker.</li>
+    <li>Every requirement is a GitHub issue, every release is a milestone, and changes to agreed requirements go through a change request.</li>
+    <li>An order moves through one state machine that the engine, the screens and the tests all share, so they can't disagree about what's allowed.</li>
+  </ul>
+  <h4>Where it is now</h4>
+  <p>Version 0.3 covers browsing: stalls, menus, search and filters. Accounts, the cart, order tracking and the kitchen screen are planned for the next releases.</p>
+  <p class="tools">Rust, WebAssembly, React, TypeScript, Playwright</p>
+</article></dialog>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
