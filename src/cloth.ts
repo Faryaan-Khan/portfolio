@@ -97,7 +97,7 @@ in vec2 uv;
 uniform vec2 uRes;
 uniform vec3 uGroundA, uGroundB, uDeepA, uDeepB, uWaxA, uWaxB;
 uniform int uMotifA, uMotifB;
-uniform float uEdge, uTime, uMotion, uUnit, uScroll;
+uniform float uSoft, uEdge, uTime, uMotion, uUnit, uScroll;
 uniform vec4 uCalmA, uCalmB;  // each chapter's words: centre and half-size, in screen fractions
 uniform sampler2D uCloth, uShade, uNoise;
 out vec4 o;
@@ -209,8 +209,16 @@ void main(){
   // Warp and weft.
   vec2 w = gl_FragCoord.xy*uUnit*34.;
   g *= 1.+.03*(sin(w.x*3.14159)*sin(w.y*3.14159)*.5 + noise(vec2(w.x*.5,w.y*.03))+noise(vec2(w.x*.03,w.y*.5))-1.);
-  o = vec4(g*sqrt(mix(.42,1.,texture(uShade,uv).r)),1.);
+  // Behind the words on a phone the rice's shadow is lighter, so they stay easy to read.
+  float words = 0.;
+  if (uSoft > 0.) { vec4 b = uEdge>.5 ? uCalmB : uCalmA; words = uSoft*smoothstep(-.03,.10,b.y+b.w-uv.y+.05); }
+  o = vec4(g*sqrt(mix(mix(.42,1.,words),1.,texture(uShade,uv).r)),1.);
 }`;
+
+const COPY = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D uCloth; out vec4 o; void main(){ o = vec4(texture(uCloth,uv).rgb,1.); }`;
+/** Phones paint the cloth at this share of the width and height. It is soft anyway, and the rice stays sharp. */
+const COARSE = 0.66;
 
 type Target = { fbo: WebGLFramebuffer; tex: WebGLTexture };
 export interface Touch { hand: number[]; drop: number[]; drip: number[]; stir: number }
@@ -219,13 +227,14 @@ export class Cloth {
   private flow: Program; private pressure: Program; private project: Program; private carry: Program;
   private vel: Target[] = []; private pre: Target[] = []; private cloth: Target[] = [];
   private size = [0, 0, 0, 0];
-  private shade: Program; private ground: Program; private soft: Target | undefined; private softSize = [0, 0]; private noise: WebGLTexture;
+  private shade: Program; private ground: Program; private copy: Program | undefined; private back: Target | undefined; private soft: Target | undefined; private softSize = [0, 0]; private noise: WebGLTexture;
   private owed = 0; private odd = false;
 
-  constructor(private gl: WebGL2RenderingContext, program: (vs: string, fs: string) => Program) {
+  constructor(private gl: WebGL2RenderingContext, program: (vs: string, fs: string) => Program, private light = false) {
     [this.flow, this.pressure, this.project, this.carry] = [FLOW, PRESSURE, PROJECT, CARRY].map((f) => program(CLOTH_VS, f));
     this.shade = program(CLOTH_VS, SHADE);
     this.ground = program(BEHIND_VS, CLOTH_FS);
+    if (light) this.copy = program(BEHIND_VS, COPY);
     const n = 64, grey = new Uint8Array(n * n).map(() => Math.random() * 256);
     this.noise = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.noise);
@@ -239,6 +248,10 @@ export class Cloth {
     if (size[0] !== this.softSize[0] || size[1] !== this.softSize[1]) {
       if (this.soft) { gl.deleteFramebuffer(this.soft.fbo); gl.deleteTexture(this.soft.tex); }
       this.soft = this.target(size[0], size[1]); this.softSize = size;
+      if (this.light) {
+        if (this.back) { gl.deleteFramebuffer(this.back.fbo); gl.deleteTexture(this.back.tex); }
+        this.back = this.target(Math.ceil(w * COARSE), Math.ceil(h * COARSE));
+      }
     }
     gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.soft!.fbo); gl.viewport(0, 0, size[0], size[1]);
@@ -247,12 +260,23 @@ export class Cloth {
     gl.uniform2fv(p.u('uView'), view); gl.uniform2fv(p.u('uCam'), f.cam); gl.uniform1f(p.u('uCamZ'), camZ);
     gl.uniform1f(p.u('uTexel'), 2.2 / 1024); gl.uniformMatrix4fv(p.u('uLightVP'), false, light);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!this.back) return;
+    // Painted before the screen is touched: a phone's graphics chip is slow to leave a half-drawn picture and return.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.back.fbo); gl.viewport(0, 0, Math.ceil(w * COARSE), Math.ceil(h * COARSE));
+    this.paint(f, Math.ceil(w * COARSE), Math.ceil(h * COARSE), f.dpr * COARSE);
   }
 
   /** Call after the rice is drawn. */
   draw(f: Frame, w: number, h: number) {
-    const gl = this.gl, g = this.ground;
+    const gl = this.gl;
     gl.depthFunc(gl.LEQUAL);
+    if (this.copy) { gl.useProgram(this.copy.p); this.read(this.copy, 'uCloth', 0, this.back!.tex); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    else this.paint(f, w, h, f.dpr);
+    gl.depthFunc(gl.LESS);
+  }
+
+  private paint(f: Frame, w: number, h: number, dpr: number) {
+    const gl = this.gl, g = this.ground;
     gl.useProgram(g.p);
     this.read(g, 'uCloth', 0, this.cloth[0].tex); this.read(g, 'uShade', 1, this.soft!.tex); this.read(g, 'uNoise', 2, this.noise);
     gl.uniform2f(g.u('uRes'), w, h);
@@ -260,10 +284,9 @@ export class Cloth {
       gl.uniform3fv(g.u(`uGround${k}`), d.ground); gl.uniform3fv(g.u(`uDeep${k}`), d.deep); gl.uniform3fv(g.u(`uWax${k}`), d.wax);
       gl.uniform1i(g.u(`uMotif${k}`), d.motif); gl.uniform4fv(g.u(`uCalm${k}`), calm);
     }
-    gl.uniform1f(g.u('uUnit'), 1 / (f.dpr * 104)); gl.uniform1f(g.u('uScroll'), f.scroll / 104);
-    gl.uniform1f(g.u('uEdge'), f.edge); gl.uniform1f(g.u('uTime'), f.time); gl.uniform1f(g.u('uMotion'), f.still ? 0 : 1);
+    gl.uniform1f(g.u('uUnit'), 1 / (dpr * 104)); gl.uniform1f(g.u('uScroll'), f.scroll / 104);
+    gl.uniform1f(g.u('uSoft'), f.soft); gl.uniform1f(g.u('uEdge'), f.edge); gl.uniform1f(g.u('uTime'), f.time); gl.uniform1f(g.u('uMotion'), f.still ? 0 : 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.depthFunc(gl.LESS);
   }
 
   private read(p: Program, name: string, unit: number, tex: WebGLTexture) {
@@ -283,9 +306,9 @@ export class Cloth {
   }
 
   step(dt: number, time: number, t: Touch) {
-    // Fast screens do not need the fluid on every frame.
+    // Fast screens do not need the fluid on every frame, and phones pay for each change of render target.
     this.owed += dt; this.odd = !this.odd;
-    if (dt < 0.012 && this.odd) return;
+    if ((dt < 0.012 || (this.light && dt < 0.024)) && this.odd) return;
     dt = this.owed; this.owed = 0;
     const gl = this.gl, [w, h, W, H] = this.size;
     gl.disable(gl.DEPTH_TEST);
@@ -293,7 +316,7 @@ export class Cloth {
       gl.uniform1f(p.u('uDt'), dt); gl.uniform1f(p.u('uTime'), time); gl.uniform1f(p.u('uStir'), t.stir);
       gl.uniform4fv(p.u('uHand'), t.hand); gl.uniform4fv(p.u('uDrop'), t.drop);
     });
-    for (let i = 0; i < 7; i++) this.pass(this.pressure, this.pre, w, h, { uVel: this.vel[0], uPre: this.pre[0] });
+    for (let i = 0; i < (this.light ? 4 : 7); i++) this.pass(this.pressure, this.pre, w, h, { uVel: this.vel[0], uPre: this.pre[0] });
     this.pass(this.project, this.vel, w, h, { uVel: this.vel[0], uPre: this.pre[0] });
     this.pass(this.carry, this.cloth, W, H, { uVel: this.vel[0], uCloth: this.cloth[0] }, (p) => {
       gl.uniform1f(p.u('uDt'), dt);

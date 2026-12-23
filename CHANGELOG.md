@@ -3,6 +3,32 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.5] - 2026-12-24
+
+The phone version, reworked.
+
+### Added
+
+- Swipe sideways to turn the globe and stir the rice, and tap the auction card to turn it over.
+- A layout for phones held sideways.
+- The browser's own bars take each chapter's colour.
+
+### Changed
+
+- On phones the scene comes first: it is larger, the text is shorter, and the finer print has moved into "How it works".
+- Words leaving the screen follow the scroll position directly, and headings play once at the screen's own rate, so a fast
+  swipe no longer makes them jump.
+- Phones do less work per frame: the cloth is painted at a lower resolution under sharp rice, and the rice rests while a
+  case study is open.
+
+### Fixed
+
+- Place labels no longer cover each other, the menu or the edge of the screen.
+- On short phones, chapters no longer jump when the address bar hides.
+- A phone saving its battery keeps its full sharpness instead of being mistaken for a slow one.
+- Buttons no longer stay coloured after a tap, and Close has its own bar instead of covering the text.
+- The page no longer scrolls behind an open case study.
+
 ## [0.2.4] - 2026-12-24
 
 The last polish of this design.
@@ -109,6 +135,7 @@ First version.
 - Optional sound, support for reduced motion, and a plain page for browsers without WebGL2.
 - Automatic deployment to GitHub Pages.
 
+[0.2.5]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.5
 [0.2.4]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.4
 [0.2.3]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.3
 [0.2.2]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.2

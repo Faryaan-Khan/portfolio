@@ -9,7 +9,7 @@
 [data-scene=plate]{--ground:#9a2f1f;--deep:#782013;--wax:#dd9270;--ink:#fff4ec;--key:#f0b429}
 
 *{box-sizing:border-box;min-width:0;margin:0}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+html{scroll-behavior:smooth;touch-action:pan-y pinch-zoom;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 body{-webkit-user-select:none;user-select:none;font:400 17px/1.5 "Hanken Grotesk Variable","Helvetica Neue",Arial,sans-serif;background:#1f4c7c;color:#f4f6f1;overflow-x:clip}
 a{color:inherit;text-underline-offset:.18em;text-decoration-thickness:.08em}
 button,input{font:inherit;color:inherit}
@@ -27,7 +27,7 @@ button,input{font:inherit;color:inherit}
 #labels span{font-variant-numeric:tabular-nums}
 
 header{position:fixed;inset:0 0 auto;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px max(4vw,18px);color:var(--nav-ink,#f4f6f1);transition:color .3s;pointer-events:none}
-header a,header button{pointer-events:auto;text-decoration:none;font-weight:600;padding:10px 0;background:none;border:0;cursor:pointer}
+header a,header button{white-space:nowrap;pointer-events:auto;text-decoration:none;font-weight:600;padding:10px 0;background:none;border:0;cursor:pointer}
 nav{display:flex;gap:clamp(14px,2.2vw,30px);align-items:center}
 header a,header button{min-height:48px;display:inline-flex;align-items:center}
 nav a,nav button{padding:0 10px;margin:0 -10px}
@@ -65,8 +65,10 @@ h2 span+span i{transform:translateY(calc(150%*(1 - var(--in,1))))}
 .stamp{--x:50%;--y:50%;position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 30px;border:0;background:none;color:#17120e;font-weight:700;text-decoration:none;cursor:pointer;transition:--soak .55s cubic-bezier(.2,.7,.2,1),transform .16s}
 .stamp::before{content:"";position:absolute;inset:0;z-index:-1;clip-path:polygon(0 3px,9% 1px,23% 2.5px,41% 0,58% 2px,77% .5px,91% 2.5px,calc(100% - 1px) 1px,calc(100% - 2.5px) 27%,100% 52%,calc(100% - 1.5px) 78%,calc(100% - .5px) calc(100% - 2px),86% 100%,69% calc(100% - 2.5px),47% calc(100% - .5px),29% calc(100% - 2.5px),12% 100%,2px calc(100% - 1.5px),0 71%,2.5px 44%,.5px 21%);background:radial-gradient(circle at var(--x) var(--y),var(--key) var(--soak),#0000 calc(var(--soak) + 1%)),var(--stamp,var(--wax))}
 .stamp::after{content:"";position:absolute;inset:6px;z-index:-1;border:1.5px solid #17120e59;border-radius:2px;transform:rotate(-.35deg);pointer-events:none}
-.stamp:hover,.stamp:focus-visible{--soak:135%}
-[data-scene=flood] .stamp:hover,[data-scene=money] .stamp:hover{color:#fff}
+.stamp:focus-visible{--soak:135%}
+/* A finger leaves no pointer behind, so there the dye soaks in only while the button is held. */
+@media(hover:hover){.stamp:hover{--soak:135%}[data-scene=flood] .stamp:hover,[data-scene=money] .stamp:hover{color:#fff}}
+@media(hover:none){.stamp:active{--soak:135%;transition-duration:.25s,.16s}[data-scene=flood] .stamp:active,[data-scene=money] .stamp:active{color:#fff}}
 [data-scene=name]{--stamp:#b5d0e0}
 [data-scene=malaysia]{--stamp:#c6d69c}
 [data-scene=globe]{--stamp:#b4c3d1}
@@ -125,27 +127,81 @@ article img{width:100%;height:auto;display:block;border-radius:12px;border:1px s
 .no-rice .chapter{height:auto}
 .no-rice .stick{position:static;height:auto;min-height:70vh}
 
-@media(max-width:820px){
+.touch-only,.from-page{display:none}
+
+/* Words that leave the screen slide away under a fixed edge. The wrapper holds still while its contents keep moving, and
+   both follow the scroll position directly, so they cannot fall behind a fast swipe. */
+.held{clip-path:inset(-3px -24px -24px -24px)}
+.held,.held>.slide{animation:hold linear both;animation-timeline:scroll(root);animation-range:var(--from) var(--to)}
+.held>.slide{justify-self:stretch;--by:var(--back);display:grid;gap:inherit;justify-items:inherit;grid-template-columns:subgrid;grid-column:1/-1}
+@keyframes hold{to{transform:translateY(var(--by))}}
+
+/* Phones, upright or sideways: the scene comes first, and the finer print moves into "How it works". */
+@media(max-width:820px) and (max-aspect-ratio:5/4),(max-height:500px) and (min-aspect-ratio:5/4){
   body{font-size:16px}
-  header{padding-top:8px}
+  .extra{display:none}
+  .from-page{display:grid;gap:12px}
+  header{padding:max(6px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 6px max(18px,env(safe-area-inset-left))}
+  .links{gap:0 15px;margin-top:2px}
+  .links>*,.stamp,.links>:not(.stamp){min-height:50px;font-size:15.5px}
+  .links>:not(.stamp){padding:0 4px}
+  .stamp{padding:0 20px}
+  .small{font-size:14px}
+  .reach label>span{padding:8px 8px 4px 0;font-size:14px}
+  .reach b{font-size:22px}
+  #labels div{font-size:13px;padding:4px 8px}
+  .more{display:flex;flex-wrap:wrap;gap:0 24px}
+  .more a{min-height:44px;display:inline-flex;align-items:center}
+  h2{font-stretch:100%}
+  /* The heading plays once on arrival, at the screen's own rate, however unevenly the page is scrolled. */
+  h2 i{transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+  h2 span+span i{transition-delay:.06s}
+  html:has(dialog[open]){overflow:hidden}
+  dialog{width:100vw}
+  article{padding-top:0}
+  [data-close]{top:0;justify-self:stretch;justify-content:flex-end;margin:0 calc(-1*clamp(20px,5vw,52px));padding:0 calc(27px + clamp(20px,5vw,52px));min-height:calc(66px + env(safe-area-inset-top));background:#fff}
+  [data-close]:focus-visible{outline-offset:-5px}
+  [data-close]+h3{margin-top:6px}
+  [data-close]::before,[data-close]::after{left:auto;right:clamp(20px,5vw,52px);top:auto;width:94px;bottom:8px;height:50px}
+  [data-close]::after{right:calc(clamp(20px,5vw,52px) + 6px);width:82px;bottom:14px;height:38px}
+}
+@media(max-width:820px) and (max-aspect-ratio:5/4){
   .hero-foot{grid-template-columns:1fr;gap:12px}
   .hero-foot .lead{font-size:20px}
-  .chapter{height:190vh;height:190lvh}
+  .chapter{height:190lvh}
   .last{height:120lvh}
   .stick{align-items:flex-end;padding:56px max(4vw,18px) max(20px,env(safe-area-inset-bottom))}
-  .text{width:100%;gap:11px}
-  h2{font-size:clamp(30px,9.6vw,60px);font-stretch:calc(55% + 45%*var(--in,1))}
-  .lead{font-size:17.5px}
-  .small{font-size:13.5px}
-  .links{gap:0 20px}
-  .links>*,.stamp,.links>:not(.stamp){min-height:50px;font-size:15.5px}
-  .stamp{padding:0 22px}
-  .reach label>span{padding:7px 8px 4px 0;font-size:13.5px}
-  .reach b{font-size:20px}
-  #labels div{font-size:12.5px;padding:4px 8px}
+  .text{width:100%;gap:12px}
+  h2{font-size:clamp(30px,9.6vw,60px);white-space:normal}
+  h2 span{display:inline-block;white-space:nowrap;vertical-align:top}
+  .lead{font-size:18px}
 }
-@media(max-width:480px){nav a[href="#about"]{display:none}}
-@media(pointer:coarse){.mouse-only{display:none}}
-/* Short screens: let the text scroll normally instead of pinning it. */
-@media(max-height:600px){.chapter{height:auto}.stick{position:relative;height:auto;min-height:100vh}}
+@media(max-width:380px){
+  .lead,.hero-foot .lead{font-size:17px}
+  header{font-size:15px}
+  nav{gap:9px}
+  .links{gap:0 8px}
+  .links>*,.stamp,.links>:not(.stamp){font-size:15px}
+  .links>:not(.stamp){padding:0 3px}
+  .stamp{padding:0 13px}
+}
+@media(max-height:500px) and (min-aspect-ratio:5/4){
+  .hero{padding:56px max(18px,env(safe-area-inset-left)) 14px}
+  .hero-foot{grid-template-columns:1.2fr 1fr;gap:28px}
+  .hero-foot .rice-only{display:none}
+  .hero-foot p,.text p{font-size:15px;line-height:1.36}
+  .chapter{height:210lvh}
+  .last{height:130lvh}
+  .stick{padding:50px max(18px,env(safe-area-inset-left)) 8px}
+  .text{width:47vw;gap:8px}
+  .text .small{display:none}
+  h2{font-size:clamp(22px,3.6vw,30px)}
+  h2 span{display:inline-block;vertical-align:top}
+  .reach legend{padding-bottom:6px}
+  .links>*,.stamp,.links>:not(.stamp){min-height:44px}
+}
+@media(max-width:350px){nav a[href="#about"]{display:none}}
+@media(pointer:coarse){.mouse-only{display:none}.touch-only{display:inline}}
+/* Short windows on a computer: let the text scroll normally instead of pinning it. */
+@media(min-height:501px) and (max-height:600px) and (min-aspect-ratio:5/4){.chapter{height:auto}.stick{position:relative;height:auto;min-height:100vh}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,::before,::after{transition:none!important;animation:none!important}.chapter{height:130vh}.last{height:100vh}}

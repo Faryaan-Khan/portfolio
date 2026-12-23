@@ -18,7 +18,9 @@ export interface Frame {
   edge: number;
   dyeA: Dye; dyeB: Dye; touch: Touch;
   /** Each chapter's words: centre and half-size as fractions. The pattern steps back behind them. */
-  calmA: number[]; calmB: number[]; scroll: number; dpr: number;
+  calmA: number[]; calmB: number[];
+  /** How much the shadow of the rice lets up behind the words, 0 to 1. */
+  soft: number; scroll: number; dpr: number;
   pointer: number[]; trail: number[]; burst: number[]; ripple: number[]; cam: [number, number];
   /** Who is where in the maze. */
   movers: { at: Float32Array; speed: Float32Array; beat: number };
@@ -43,7 +45,7 @@ export class Engine {
   private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private shadowSize = 0;
 
-  constructor(readonly canvas: HTMLCanvasElement, readonly count: number, shadowSize: number) {
+  constructor(readonly canvas: HTMLCanvasElement, readonly count: number, shadowSize: number, light = false) {
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl;
@@ -55,7 +57,7 @@ export class Engine {
     this.lighting = this.program(FULLSCREEN, LIGHTING);
     this.grain = this.program(GRAIN_VS, GRAIN_FS);
     this.shadow = this.program(SHADOW_VS, SHADOW_FS);
-    this.cloth = new Cloth(gl, (vs, fs) => this.program(vs, fs));
+    this.cloth = new Cloth(gl, (vs, fs) => this.program(vs, fs), light);
     gl.bindVertexArray(gl.createVertexArray());
     const corners = new Uint32Array(count * 6);
     for (let i = 0; i < count; i++) corners.set([0, 1, 2, 2, 1, 3].map((k) => i * 4 + k), i * 6);

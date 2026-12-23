@@ -14,22 +14,25 @@ const root = document.documentElement;
 const canvas = $<HTMLCanvasElement>('#rice');
 const chapters = [...document.querySelectorAll<HTMLElement>('[data-scene]')];
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const small = matchMedia('(max-width: 820px)');
+/** A phone held upright, and one held sideways. The same two queries lead the phone styles. */
+const small = matchMedia('(max-width: 820px) and (max-aspect-ratio: 5/4)');
+const low = matchMedia('(max-height: 500px) and (min-aspect-ratio: 5/4)');
 
 const SCENES: Record<string, S.Scene> = {
   name: S.name, malaysia: S.malaysia, flood: S.flood, globe: S.globe, money: S.money, cards: S.cards, bowl: S.bowl, maze: S.mazeScene, plate: S.plate,
 };
 const scenes = chapters.map((c) => SCENES[c.dataset.scene!]);
-const inks: string[] = [];
+const inks: string[] = [], grounds: string[] = [];
+const themeColor = $<HTMLMetaElement>('meta[name=theme-color]');
 const dyes: Dye[] = chapters.map((c, motif) => {
   const css = getComputedStyle(c), v = (n: string) => hex(css.getPropertyValue(n).trim());
-  inks.push(css.color);
+  inks.push(css.color); grounds.push(css.getPropertyValue('--ground').trim());
   return { ground: v('--ground'), deep: v('--deep'), wax: v('--wax'), motif };
 });
 
 // One grain per thousand price records. Phones get a quarter of them, so one grain per four thousand.
 const FULL = Math.round(S.RECORDS / 1000);
-const light = matchMedia('(pointer: coarse)').matches || small.matches;
+const light = matchMedia('(pointer: coarse)').matches || small.matches || low.matches;
 const COUNT = light ? Math.round(FULL / 4) : FULL;
 const thick = Math.pow(FULL / COUNT, 0.42);
 
@@ -97,6 +100,18 @@ for (const b of document.querySelectorAll<HTMLElement>('.stamp')) for (const typ
     b.style.setProperty('--x', `${e.clientX - r.left}px`); b.style.setProperty('--y', `${e.clientY - r.top}px`);
   });
 
+// iOS only shows a pressed state on pages that listen for touches.
+document.body.addEventListener('touchstart', () => {}, { passive: true });
+
+// On phones the finer print of a chapter opens its case study instead.
+for (const b of document.querySelectorAll<HTMLElement>('.links [data-open]')) {
+  const notes = document.createElement('div'); notes.className = 'from-page';
+  for (const e of b.closest('.text')!.querySelectorAll('.extra:not([data-phones])')) {
+    const p = document.createElement('p'); p.innerHTML = e.innerHTML; if (e.classList.contains('small')) p.className = 'small'; notes.append(p);
+  }
+  if (notes.childElementCount) $(`#${b.dataset.open} .lead`).after(notes);
+}
+
 // Case studies
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
   const d = $<HTMLDialogElement>(`#${b.dataset.open}`);
@@ -131,7 +146,7 @@ async function start() {
     Promise.all([document.fonts.load('900 100px "Anybody Variable"', 'FARYN?'), document.fonts.load('ultra-expanded 900 100px "Anybody Variable"', 'FARYN')]),
     new Promise((r) => setTimeout(r, 2500)),
   ]);
-  const engine = new Engine(canvas, COUNT, light ? 1024 : 2048);
+  const engine = new Engine(canvas, COUNT, light ? 1024 : 2048, light);
   const loaded: (SceneTextures | undefined)[] = scenes.map(() => undefined);
   const build = (i: number) => { loaded[i] ??= engine.upload(scenes[i].build(COUNT)); };
   // These two draw letters, so they need the page's fonts. The rest are built in a worker.
@@ -163,7 +178,7 @@ async function start() {
   let dpr = 1, quality = 1, W = 0, H = 0;
   const resize = () => {
     W = canvas.clientWidth; H = canvas.clientHeight;
-    dpr = Math.min(devicePixelRatio || 1, light ? 2 : 1.75, Math.sqrt(1.9e6 / (W * H))) * quality;
+    dpr = Math.min(devicePixelRatio || 1, light ? 2 : 1.75, Math.sqrt((light ? 1.25e6 : 1.9e6) / (W * H))) * quality;
     engine.resize(Math.round(W * dpr), Math.round(H * dpr));
   };
   resize();
@@ -172,12 +187,28 @@ async function start() {
   const toWorld = (x: number, y: number): [number, number] => [(x / W * 2 - 1) * engine.view[0], (1 - y / H * 2) * engine.view[1]];
 
   const words = chapters.map((c) => $('.text, .hero-foot', c));
-  const pinned = matchMedia('(min-height: 601px)');
+  const loose = matchMedia('(min-height: 501px) and (max-height: 600px) and (min-aspect-ratio: 5/4)');
+  /** Phones have the words themselves cut off under an edge. Browsers without scroll timelines do it frame by frame. */
+  const held = light && !still.matches && CSS.supports('animation-timeline: scroll(root)');
+  if (held) for (const w of words.slice(0, -1)) { const s = document.createElement('div'); s.className = 'slide'; s.append(...w.childNodes); w.append(s); w.classList.add('held'); }
   // Page geometry, read once per layout change instead of every frame.
-  let from: number[] = [], tall: number[] = [], room: number[] = [];
+  let from: number[] = [], tall: number[] = [], room: number[] = [], moved = true;
+  /** Height of the edge the words slide under: below the header, or below the rice where the words sit under it. */
+  const edgeOf = (k: number) => small.matches || (low.matches && k === 0) ? Math.max(62, room[k] - 14) : low.matches ? 50 : k === 0 ? underName() : 62;
   const measure = () => {
     from = chapters.map((c) => c.getBoundingClientRect().top + scrollY); tall = chapters.map((c) => c.offsetHeight);
-    room = words.map((w) => w.parentElement!.clientHeight - w.offsetHeight);
+    room = words.map((w) => w.offsetTop);
+    moved = true;
+  };
+  /** Tells the phone styles where along the page each chapter's words reach their edge. */
+  const hang = () => {
+    moved = false;
+    if (held) words.slice(0, -1).forEach((w, k) => {
+      const box = w.parentElement!, high = w.offsetHeight + 30; // with the ragged edge of the buttons
+      const leaves = k ? from[k] + tall[k] - box.offsetHeight : 0, start = Math.round(leaves + room[k] - edgeOf(k));
+      w.style.setProperty('--from', `${start}px`); w.style.setProperty('--to', `${start + high}px`);
+      w.style.setProperty('--by', `${high}px`); w.style.setProperty('--back', `${-high}px`);
+    });
   };
   measure();
   const watch = new ResizeObserver(measure); [document.body, ...words].forEach((e) => watch.observe(e));
@@ -187,10 +218,10 @@ async function start() {
     const s = scenes[i], [vw, vh] = engine.view;
     let x = 0, y = 0, roomW = vw * 0.92, roomH = vh * 0.62;
     const kind = chapters[i].dataset.place ?? 'side';
-    if (small.matches) { // fill the gap between the header and the words
-      const gap = Math.max(H * 0.2, room[i] - (kind === 'hero' ? 34 : 24) - 62);
-      y = vh * (1 - (2 * (62 + gap / 2)) / H); roomH = (vh * gap) / H * 0.94; roomW = vw * 0.93;
-    } else if (kind === 'hero') { y = vh * 0.15; roomH = vh * 0.66; }
+    if (small.matches || (low.matches && kind === 'hero')) { // fill the gap between the header and the words
+      const head = s.labels ? 86 : 58, gap = Math.max(H * 0.18, room[i] - 24 - head);
+      y = vh * (1 - (2 * (head + gap / 2)) / H); roomH = (vh * gap) / H * 0.96; roomW = vw * (kind === 'hero' ? 0.93 : 0.88);
+    } else if (low.matches) { x = vw * 0.5; y = vh * -0.08; roomW = vw * 0.44; roomH = vh * 0.76; } else if (kind === 'hero') { y = vh * 0.15; roomH = vh * 0.66; }
     else { x = vw * 0.46; roomW = vw * 0.5; roomH = vh * 0.8; }
     const scale = Math.min(roomW / s.w, roomH / s.h);
     const local = clamp((scroll - from[i]) / Math.max(1, tall[i] - H));
@@ -212,6 +243,18 @@ async function start() {
   /* labels that follow points in the scene */
   const labelBox = $('#labels');
   const labelEls = new Map<number, HTMLElement[]>(), shown = new Set<number>(scenes.keys());
+  const sizes = new WeakMap<HTMLElement, number[]>();
+  /** On a small screen the labels crowd. Each pair that overlaps is eased apart the short way, inside the screen. */
+  const spread = (spots: { x: number; y: number; w: number; h: number }[], top: number) => {
+    for (let n = 0; n < 8; n++) {
+      spots.forEach((a, i) => spots.slice(i + 1).forEach((b) => {
+        const x = (a.w + b.w) / 2 + 4 - Math.abs(a.x - b.x), mid = a.y - a.h / 2 - (b.y - b.h / 2), y = (a.h + b.h) / 2 + 4 - Math.abs(mid);
+        if (x <= 0 || y <= 0) return;
+        if (x < y) { const d = (a.x < b.x ? -x : x) / 2; a.x += d; b.x -= d; } else { const d = (mid < 0 ? -y : y) / 2; a.y += d; b.y -= d; }
+      }));
+      for (const p of spots) { p.x = Math.max(p.w / 2 + 8, Math.min(W - p.w / 2 - 8, p.x)); p.y = Math.max(top + p.h, p.y); }
+    }
+  };
   const drawLabels = (i: number, mat: Mat, visible: number) => {
     scenes.forEach((s, k) => {
       if (!s.labels) return;
@@ -223,20 +266,28 @@ async function start() {
       }
       if (!on) { if (shown.delete(k)) for (const e of els) e.style.opacity = '0'; return; }
       shown.add(k);
-      s.labels().forEach((l, j) => {
+      // Where the scene has to be small, two labels say enough.
+      const few = small.matches && room[k] < 290 && k !== moneyAt;
+      const spots = s.labels().slice(0, few ? 2 : undefined).map((l, j) => {
         const e = els[j], w = apply(mat, l.at), c = apply(engine.vp, w);
-        if (e.firstElementChild!.textContent !== l.text || e.lastElementChild!.textContent !== (l.sub ?? '')) { e.firstElementChild!.textContent = l.text; e.lastElementChild!.textContent = l.sub ?? ''; }
+        if (e.firstElementChild!.textContent !== l.text || e.lastElementChild!.textContent !== (l.sub ?? '')) { e.firstElementChild!.textContent = l.text; e.lastElementChild!.textContent = l.sub ?? ''; sizes.delete(e); }
         e.style.opacity = String(visible);
-        e.style.transform = `translate(${((c[0] / c[3]) * 0.5 + 0.5) * W}px, ${(0.5 - (c[1] / c[3]) * 0.5) * H}px) translate(-50%, -100%)`;
+        const size = sizes.get(e) ?? [e.offsetWidth, e.offsetHeight]; sizes.set(e, size);
+        return { x: ((c[0] / c[3]) * 0.5 + 0.5) * W, y: (0.5 - (c[1] / c[3]) * 0.5) * H, w: size[0], h: size[1] };
       });
+      if (few) for (const e of els.slice(2)) e.style.opacity = '0';
+      if (small.matches || low.matches) spread(spots, low.matches ? 48 : 56);
+      spots.forEach((p, j) => { els[j].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`; });
     });
   };
 
   /* pointer */
-  const globeAt = scenes.indexOf(S.globe), floodAt = scenes.indexOf(S.flood), mazeAt = scenes.indexOf(S.mazeScene);
-  let dragged = 0, grip = [0, 0];
+  const globeAt = scenes.indexOf(S.globe), floodAt = scenes.indexOf(S.flood), mazeAt = scenes.indexOf(S.mazeScene), cardsAt = scenes.indexOf(S.cards);
+  let dragged = 0, grip = [0, 0], finger = false;
   addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse' || state.studies) return;
+    if (state.studies) return;
+    // A sideways swipe stirs the rice and turns the globe. Up and down stays with the page.
+    finger = e.pointerType !== 'mouse';
     const [x, y] = toWorld(e.clientX, e.clientY), p = state.pointer;
     if (p.on) { p.speed = Math.min(1, p.speed + Math.hypot(x - p.x, y - p.y) * 0.6); p.dx += x - p.x; p.dy += y - p.y; }
     else { p.px = x; p.py = y; }
@@ -252,13 +303,16 @@ async function start() {
   const stopDrag = () => { state.dragging = false; root.classList.remove('dragging'); };
   addEventListener('pointerdown', (e) => {
     dragged = 0; grip = [e.clientX, e.clientY];
-    if (e.pointerType !== 'mouse' || Math.round(state.at) !== globeAt || (e.target as HTMLElement).closest('a,button,input,label,dialog,p,h2')) return;
+    if (Math.round(state.at) !== globeAt || (e.target as HTMLElement).closest('a,button,input,label,dialog,p,h2')) return;
     state.dragging = true; root.classList.add('dragging');
   });
-  addEventListener('pointerup', stopDrag); addEventListener('blur', () => { stopDrag(); state.pointer.on = 0; });
+  for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, (e) => { stopDrag(); if (e.pointerType !== 'mouse') state.pointer.on = 0; }); addEventListener('blur', () => { stopDrag(); state.pointer.on = 0; });
   addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('a,button,input,label,dialog') || still.matches || dragged > 6) return;
     const [x, y] = toWorld(e.clientX, e.clientY);
+    // On a phone the card itself is the obvious thing to tap.
+    const card = place(cardsAt, 0), face = scenes[cardsAt];
+    if (light && Math.round(state.at) === cardsAt && Math.abs(x - card.mat[12]) < face.w * card.scale && Math.abs(y - card.mat[13]) < face.h * card.scale) return flip.click();
     state.burst = { x, y, t: 0, k: 95 };
     const m = place(scenes.indexOf(S.flood), 0);
     state.ripple = { x: (x + state.cam[0] - m.mat[12]) / m.scale, y: -(y + state.cam[1] - m.mat[13]) / m.scale / Math.sin(S.flood.tilt), t: 0 };
@@ -266,9 +320,9 @@ async function start() {
   });
 
   root.classList.add('has-rice');
-  let last = performance.now(), time = 0, slow = 0, fast = 0, scroll = scrollY, energy = 0, nav = '';
+  let last = performance.now(), time = 0, tried: { pace: number; from: number } | undefined, misses = 0, settled = false, scroll = scrollY, energy = 0, nav = '';
 
-  const enter: string[] = [], cuts: number[] = [];
+  const enter: string[] = [], cuts: number[] = [], spans: number[] = [];
   const tick = (now: number, force?: number, simOnly = false) => {
     const raw = Math.max(0, now - last) / 1000; last = now;
     const dt = force ?? Math.min(raw, 1 / 30);
@@ -277,16 +331,24 @@ async function start() {
     time += dt;
 
     // Drop resolution, then shadows, when a machine cannot keep up.
-    if (!force && !paused && !document.hidden && time > 2) {
-      if (raw > 0.0195) slow++; else fast++;
-      if (slow + fast >= 60) {
-        if (slow > 18 && quality > 0.6) { quality *= 0.88; if (quality < 0.8) engine.setShadowSize(1024); resize(); }
-        slow = fast = 0;
+    if (!force && !paused && !document.hidden && !settled && time > (light ? 1 : 2)) {
+      spans.push(raw);
+      if (spans.length >= (light ? 36 : 60)) {
+        const pace = spans.sort((p, q) => p - q)[Math.floor(spans.length * 0.7)]; spans.length = 0;
+        if (tried && pace > tried.pace * 0.93) misses++; else if (tried) misses = 0;
+        // Fewer pixels did not help twice in a row, so something else sets the pace, such as a phone saving its battery.
+        if (misses >= 2) { quality = tried!.from; settled = true; resize(); }
+        else if (pace > 0.0195 && quality > 0.6) {
+          tried = { pace, from: misses ? tried!.from : quality };
+          quality *= 0.86; if (quality < 0.8) engine.setShadowSize(1024); resize();
+        } else tried = undefined;
       }
     }
 
     const fresh = arrived.shift();
     if (fresh) loaded[fresh.id] = engine.upload(fresh, loaded[fresh.id]);
+
+    if (moved) hang();
 
     // The words follow the page exactly.
     const top = scrollY, tops = from.map((y) => y - top), lastOne = chapters.length - 1;
@@ -294,12 +356,10 @@ async function start() {
     while (c < lastOne && tops[c + 1] <= 0.5) c++;
     const near = [c - 1, c, c + 1].filter((k) => k >= 0 && k <= lastOne), boxes = near.map((k) => words[k].getBoundingClientRect());
     near.forEach((k, n) => {
-      const p = still.matches ? '1' : smooth((0.72 - tops[k] / H) / 0.45).toFixed(3);
+      const p = still.matches ? '1' : light ? (tops[k] / H < 0.5 ? '1' : '0') : smooth((0.72 - tops[k] / H) / 0.45).toFixed(3);
       if (enter[k] !== p) chapters[k].style.setProperty('--in', enter[k] = p);
-      // Words slide under a hard edge below the header. On phones, and under the name, the edge
-      // sits below the rice, so they never cross it.
-      const line = small.matches ? Math.max(62, room[k] - 26) : k === 0 ? underName() : 62;
-      const cut = pinned.matches ? Math.max(0, line - boxes[n].top) : 0;
+      // Words slide under a hard edge, so they never cross the header or the rice.
+      const cut = held || loose.matches ? 0 : Math.max(0, edgeOf(k) - boxes[n].top);
       if (cuts[k] !== cut) { cuts[k] = cut; words[k].style.clipPath = cut ? `inset(${cut}px -24px -24px -24px)` : ''; }
     });
 
@@ -311,7 +371,11 @@ async function start() {
     let i = Math.min(lastOne, Math.floor(state.at)), j = Math.min(i + 1, lastOne);
     const edge = j === i ? 0 : state.at - i, showing = edge > 0.94 ? j : i;
     if (!loaded[i]) i = 0; if (!loaded[j]) j = i;
-    if (nav !== inks[showing]) root.style.setProperty('--nav-ink', nav = inks[showing]);
+    if (nav !== inks[showing]) {
+      root.style.setProperty('--nav-ink', nav = inks[showing]);
+      // The browser's own bars, and the strip shown when a phone page is pulled past its end, take the chapter's colour.
+      if (light) themeColor.content = document.body.style.backgroundColor = grounds[showing];
+    }
 
     const P = state.pointer;
     const ease = 1 - Math.exp(-dt * 5);
@@ -319,7 +383,7 @@ async function start() {
     state.flip += (state.flipTo - state.flip) * (still.matches ? 1 : ease);
     state.turn += (state.turnTo - state.turn) * ease; state.pitch += (state.pitchTo - state.pitch) * ease;
     state.level += (state.levelTo - state.level) * (still.matches ? 1 : ease);
-    const camTo = P.on && !state.studies && !still.matches ? [P.x / engine.view[0] * 0.55, P.y / engine.view[1] * 0.35] : [0, 0];
+    const camTo = P.on && !finger && !state.studies && !still.matches ? [P.x / engine.view[0] * 0.55, P.y / engine.view[1] * 0.35] : [0, 0];
     state.cam[0] += (camTo[0] - state.cam[0]) * ease * 0.5; state.cam[1] += (camTo[1] - state.cam[1]) * ease * 0.5;
     state.burst.t += dt; state.ripple.t += dt;
 
@@ -339,7 +403,7 @@ async function start() {
       return q ? [(q.left + q.width / 2) / W, 1 - (q.top + q.height / 2) / H, q.width / 2 / W, q.height / 2 / H] : [0, -2, 0, 0];
     };
     const frame: Frame = {
-      a, b, dt, time, edge, dyeA: dyes[i], dyeB: dyes[j], touch, calmA: calm(i), calmB: calm(j), dpr, scroll: scroll * 0.22,
+      a, b, dt, time, edge, dyeA: dyes[i], dyeB: dyes[j], touch, calmA: calm(i), calmB: calm(j), soft: small.matches ? 0.75 : 0, dpr, scroll: scroll * 0.22,
       // The camera leans with the pointer, so what is under the pointer moves with it. A resting pointer lets go.
       pointer: [P.x + state.cam[0], P.y + state.cam[1], 0.62, state.studies ? 0 : P.on * P.speed * 95], trail: [P.px + state.cam[0], P.py + state.cam[1]],
       burst: [state.burst.x + state.cam[0], state.burst.y + state.cam[1], state.burst.t, state.burst.t < 3 ? state.burst.k : 0],
@@ -368,7 +432,12 @@ async function start() {
   };
 
   let running = true;
-  const loop = (now: number) => { if (running) { tick(now); requestAnimationFrame(loop); } };
+  const loop = (now: number) => {
+    if (!running) return;
+    // A case study covers a phone's whole screen, so the rice rests and the reading gets all the power.
+    if (light && state.studies && !document.querySelector('dialog[open]')!.getAnimations().length && innerWidth <= 820) last = now; else tick(now);
+    requestAnimationFrame(loop);
+  };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); running = false; root.classList.remove('has-rice'); });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('step')) await built;
