@@ -69,11 +69,17 @@ class Pen {
   }
 }
 
+// Scenes are also built in a worker, where there is no document.
+type Surface = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+const surface = (w: number, h: number): Surface => {
+  const cv = typeof document === 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  return cv.getContext('2d', { willReadFrequently: true }) as Surface;
+};
+
 type Pixel = { x: number; y: number; c: V3 };
 /** Draws with canvas 2D, then returns a function that picks random painted pixels. */
-function painted(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, r: () => number): () => Pixel {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const g = cv.getContext('2d', { willReadFrequently: true })!;
+function painted(w: number, h: number, draw: (g: Surface) => void, r: () => number): () => Pixel {
+  const g = surface(w, h);
   draw(g);
   const d = g.getImageData(0, 0, w, h).data;
   const hits: number[] = [];
@@ -87,7 +93,7 @@ function painted(w: number, h: number, draw: (g: CanvasRenderingContext2D) => vo
 const DISPLAY = '"Anybody Variable", "Arial Black", sans-serif';
 
 // Upright screens get tall letters, so the name still fills the first view.
-const UPRIGHT = innerWidth < 821 && innerHeight > innerWidth;
+const UPRIGHT = typeof document !== 'undefined' && innerWidth < 821 && innerHeight > innerWidth;
 const LETTER = UPRIGHT ? 600 : 296;
 export const name: Scene = {
   kind: 0, grain: 0.036, flat: 0.75, w: 3.72, h: (LETTER * 2 + 68) * 0.00247, tilt: -0.05, turn: 0, sway: 0.06,
@@ -121,8 +127,7 @@ export const malaysia: Scene = {
   kind: 0, grain: 0.024, flat: 0.5, w: 1.55, h: 1.75, tilt: 0.92, turn: -0.12, sway: 0.16,
   build(n) {
     const p = new Pen(n, 2), S = 700, k = S / 4.2;
-    const cv = document.createElement('canvas'); cv.width = cv.height = S;
-    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    const g = surface(S, S);
     const id = new Int8Array(S * S).fill(-1);
     // Small federal territories go last so that they sit on top of the states around them.
     const order = data.states.map((s, i) => [s, i] as const).sort((a, b) => Number(a[0].name.startsWith('W.P.')) - Number(b[0].name.startsWith('W.P.')));
@@ -202,8 +207,7 @@ export const globe: Scene = {
   kind: 5, grain: 0.024, flat: 0, w: 1.6, h: 1.6, tilt: 0.3, turn: -1.35, spin: 0.09,
   build(n) {
     const p = new Pen(n, 4), W = 1440, H = 720;
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    const g = surface(W, H);
     for (const ring of data.land) {
       // Islands cut by the 180° line would be drawn right across the map.
       if (ring.length < 40 && ring.some(([x]) => x > 179) && ring.some(([x]) => x < -170)) continue;
@@ -262,7 +266,7 @@ export const cards: Scene = {
   kind: 2, grain: 0.024, flat: 0.85, w: 2.0, h: 1.45, tilt: -0.08, turn: 0.1, sway: 0.2,
   build(n) {
     const p = new Pen(n, 6), W = 360, H = 500, s = 1.42 / W;
-    const base = (g: CanvasRenderingContext2D, edge: string, fill: string) => {
+    const base = (g: Surface, edge: string, fill: string) => {
       g.fillStyle = edge; g.beginPath(); g.roundRect(2, 2, W - 4, H - 4, 34); g.fill();
       g.fillStyle = fill; g.beginPath(); g.roundRect(18, 18, W - 36, H - 36, 22); g.fill();
     };

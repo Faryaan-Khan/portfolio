@@ -5,6 +5,9 @@ void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position
 const SCENE_MOTION = `
 uniform float uTime, uLevel, uFlip;
 uniform vec4 uRipple; // xz in the flood scene, age, strength
+int gId;                 // the grain's number, set before use
+// Phones change colour one by one, not all at once.
+float lit(float a){ return a > .1 ? smoothstep(-.02,.02, a - uLevel + .1 + (fract(float(gId)*.61803)-.5)*.17) : 0.; }
 float wave(vec2 p){
   float w = .055*sin(p.x*2.6+uTime*1.3) + .045*sin(p.y*3.4-uTime*1.05+p.x) + .03*sin((p.x+p.y)*5.-uTime*1.8);
   float d = distance(p, uRipple.xy);
@@ -13,7 +16,7 @@ float wave(vec2 p){
 vec3 motion(int kind, vec3 p, float a){
   if (kind == 1) {                                  // flood: water, phones floating on it
     p.y += wave(p.xz);
-    if (a > .1 && a > uLevel - .1) p.y += .2 + .03*sin(uTime*3. + p.x*7.);
+    p.y += lit(a)*(.2 + .03*sin(uTime*3. + p.x*7.));
   } else if (kind == 2) {                           // auction: the middle card turns over
     float i = floor(a*5.01);
     p.y += .035*sin(uTime*1.1 + i*1.3);
@@ -39,6 +42,7 @@ uniform mat4 uMatA, uMatB;
 uniform int uKindA, uKindB;
 uniform float uDt, uFront, uSnap;
 uniform vec4 uPointer;   // xy world, radius, strength
+uniform vec2 uTrail;     // where the pointer was a frame ago
 uniform vec4 uBurst;     // xy world, age, strength
 ${SCENE_MOTION}
 float hash(float n){ return fract(sin(n)*43758.5453); }
@@ -49,7 +53,7 @@ vec3 swirl(vec3 p, float t){ // divergence-free, cheap
     cos(p.x*2.0+t*.6) - sin(p.y*1.8-t));
 }
 void main(){
-  ivec2 c = ivec2(gl_FragCoord.xy);
+  ivec2 c = ivec2(gl_FragCoord.xy); gId = c.x + c.y*512;
   float id = gl_FragCoord.x + gl_FragCoord.y*512.;
   float seed = hash(id*.0137), seed2 = hash(id*.0291+3.);
   vec4 P = texelFetch(uPos,c,0), V = texelFetch(uVel,c,0);
@@ -66,7 +70,9 @@ void main(){
   float k = mix(26.,70.,seed);
   vec3 f = (T-p)*k - v*mix(6.5,10.5,seed2);
   f += swirl(p*1.1 + seed*.6, uTime*.5)*(mid*9. + .10);
-  vec2 d = p.xy - uPointer.xy;
+  // Push from the whole stroke, not only where it ended, or a fast pointer leaves ribs.
+  vec2 w = uPointer.xy - uTrail;
+  vec2 d = p.xy - uTrail - w*clamp(dot(p.xy-uTrail,w)/max(dot(w,w),1e-6),0.,1.);
   float q = 1. - smoothstep(0.,uPointer.z,length(d));
   f += vec3(normalize(d+1e-4)*1., .55+seed)*q*q*uPointer.w;
   vec2 e = p.xy - uBurst.xy; float r = length(e);
@@ -106,15 +112,18 @@ vec2 grain(out vec3 side, out vec3 up, out vec3 view){
 const vec2 Q[4] = vec2[4](vec2(-1,-1),vec2(1,-1),vec2(-1,1),vec2(1,1));`;
 
 export const GRAIN_VS = `${GRAIN_VERTEX}
+precision highp sampler2DShadow;
+uniform sampler2DShadow uShadow; uniform float uTexel;
 uniform sampler2D uColA, uColB;
 uniform int uKindA, uKindB;
 uniform float uTime, uLevel;
 uniform vec3 uLit;
 uniform mat4 uLightVP;
-out vec2 q; flat out vec3 vCol; flat out vec3 vS; flat out vec3 vU; flat out vec3 vV; out vec3 vShadow; flat out float vRatio;
+out vec2 q; flat out vec3 vCol; flat out vec3 vS; flat out vec3 vU; flat out vec3 vV; out float vShade; flat out float vRatio;
+float lit(float a){ return a > .1 ? smoothstep(-.02,.02, a - uLevel + .1 + (fract(float(gl_InstanceID)*.61803)-.5)*.17) : 0.; }
 vec4 tint(int kind, vec4 c, out float size){
   size = 1.;
-  if (kind == 1 && c.a > .1 && c.a > uLevel-.1) { c.rgb = uLit; size = 1.45; }
+  if (kind == 1) { float k = lit(c.a); c.rgb = mix(c.rgb,uLit,k); size = 1. + .45*k; }
   if (kind == 5 && c.a > 0.) size = .35 + 1.5*smoothstep(.55,1.,fract(c.a*3.-uTime*.35));
   if (kind == 3 && c.a > 0.) { float t = fract(c.a+uTime*.09); size = sin(t*3.14159)*(1.-t*.5); }
   return c;
@@ -129,26 +138,24 @@ void main(){
   vec3 col = mix(ca.rgb,cb.rgb,gPos.w); col *= col;      // to linear, near enough
   vCol = col*(.86+.22*gSeed);
   vec3 p = gPos.xyz + s*q.x*r.x + u*q.y*r.y;
-  vec4 l = uLightVP*vec4(p + w*r.x,1.); vShadow = l.xyz*.5+.5;
+  vec4 l = uLightVP*vec4(p + w*r.x,1.); l.xyz = l.xyz*.5+.5;
+  // Looked up per corner: grains are small, and this is far cheaper than per pixel.
+  vShade = .25*(texture(uShadow, l.xyz - vec3( uTexel, uTexel*.4,.0016)) + texture(uShadow, l.xyz - vec3(-uTexel*.4, uTexel,.0016))
+              + texture(uShadow, l.xyz - vec3(-uTexel,-uTexel*.4,.0016)) + texture(uShadow, l.xyz - vec3( uTexel*.4,-uTexel,.0016)));
   gl_Position = uVP*vec4(p,1.);
 }`;
 
 export const GRAIN_FS = `#version 300 es
-precision highp float; precision highp sampler2DShadow;
-in vec2 q; flat in vec3 vCol; flat in vec3 vS; flat in vec3 vU; flat in vec3 vV; in vec3 vShadow; flat in float vRatio;
-uniform sampler2DShadow uShadow; uniform float uTexel; uniform vec3 uLight, uBounce;
+precision highp float;
+in vec2 q; flat in vec3 vCol; flat in vec3 vS; flat in vec3 vU; flat in vec3 vV; in float vShade; flat in float vRatio;
+uniform vec3 uLight, uBounce;
 out vec4 o;
 void main(){
   float r2 = dot(q,q); float aa = fwidth(r2);
   float cover = 1.-smoothstep(1.-aa,1.+aa*.2,r2);
   if (cover < .05) discard;
   vec3 n = normalize(vS*q.x + vU*q.y*vRatio + vV*sqrt(max(0.,1.-r2)));
-  float sh = 0.;
-  sh += texture(uShadow, vShadow - vec3( uTexel, uTexel*.4,.0016));
-  sh += texture(uShadow, vShadow - vec3(-uTexel*.4, uTexel,.0016));
-  sh += texture(uShadow, vShadow - vec3(-uTexel,-uTexel*.4,.0016));
-  sh += texture(uShadow, vShadow - vec3( uTexel*.4,-uTexel,.0016));
-  sh *= .25;
+  float sh = vShade;
   float d = max(0.,dot(n,uLight)*.8+.2);
   vec3 amb = mix(uBounce,vec3(1.),.5+.35*n.y)*.5;
   float spec = pow(max(0.,dot(n,normalize(uLight+vV))),40.)*.22*sh;

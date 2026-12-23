@@ -1,5 +1,6 @@
 import { FULLSCREEN } from './shaders';
-import type { Program } from './engine';
+import type { Frame, Program } from './engine';
+import type { Mat } from './math';
 
 /**
  * The cloth behind the rice. A small fluid simulation runs across the screen; the wax pattern and the dye are
@@ -74,21 +75,36 @@ void main(){
   o = vec4(c.xy, min(dye,1.4), 1.);
 }`;
 
-export const CLOTH_FS = `#version 300 es
-precision highp float; precision highp int; precision highp sampler2DShadow;
+/** Shadow of the rice on the cloth. It is soft, so a quarter of the resolution is enough. */
+const SHADE = `#version 300 es
+precision highp float; precision highp sampler2DShadow;
+in vec2 uv; uniform vec2 uView, uCam; uniform float uCamZ, uTexel; uniform mat4 uLightVP; uniform sampler2DShadow uShadow; out vec4 o;
+void main(){
+  vec3 dir = vec3((uv*2.-1.)*uView, -uCamZ);
+  vec3 wp = vec3(uCam,uCamZ) + dir*((uCamZ+.62)/uCamZ);
+  vec3 s = (uLightVP*vec4(wp,1.)).xyz*.5+.5;
+  float sh = 0., R = uTexel*7.;
+  for (int i=0;i<12;i++){ float a = float(i)*2.39996, r = sqrt((float(i)+.5)/12.)*R; sh += texture(uShadow, vec3(s.xy+vec2(cos(a),sin(a))*r, s.z-.004)); }
+  if (s.x<0.||s.x>1.||s.y<0.||s.y>1.) sh = 12.;
+  o = vec4(sh/12.,0.,0.,1.);
+}`;
+
+// Drawn after the rice and behind it, so hidden cloth costs nothing.
+const BEHIND_VS = CLOTH_VS.replace('0., 1.)', '1., 1.)');
+const CLOTH_FS = `#version 300 es
+precision highp float; precision highp int;
 in vec2 uv;
-uniform vec2 uRes, uView; uniform vec3 uCam; uniform float uCamZ;
+uniform vec2 uRes;
 uniform vec3 uGroundA, uGroundB, uDeepA, uDeepB, uWaxA, uWaxB;
 uniform int uMotifA, uMotifB;
-uniform float uEdge, uTime, uTexel, uMotion, uUnit, uScroll;
-uniform vec4 uCalm;  // the words: centre and half-size, in screen fractions
-uniform mat4 uLightVP; uniform sampler2DShadow uShadow; uniform sampler2D uCloth;
+uniform float uEdge, uTime, uMotion, uUnit, uScroll;
+uniform vec4 uCalmA, uCalmB;  // each chapter's words: centre and half-size, in screen fractions
+uniform sampler2D uCloth, uShade, uNoise;
 out vec4 o;
 #define INSET ${INSET}
 
 float h2(vec2 p){ p = fract(p*vec2(.1031,.1030)); p += dot(p,p.yx+33.33); return fract((p.x+p.y)*p.y); }
-float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return texture(uNoise,(i+f+.5)/64.).r; }
 float cloud(vec2 p){ return noise(p)*.55+noise(p*2.1+7.)*.28+noise(p*4.7+3.)*.17; }
 mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,-s,s,c); }
 
@@ -151,53 +167,49 @@ float crackle(vec2 p){
   for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); vec2 q=g+vec2(h2(i+g),h2(i+g+19.))-f; float d=dot(q,q); if(d<a){b=a;a=d;}else if(d<b) b=d; }
   return sqrt(b)-sqrt(a);
 }
-vec3 dyed(int k, vec3 ground, vec3 deep, vec3 wax, vec2 p, float dye, float calm){
-  float m = cloud(p*.33+float(k)*9.);
-  float pool = smoothstep(.40,.47,m+dye*.35);          // dye settles in flat pools with a hard rim
-  float rim = 1.-smoothstep(0.,.035,abs(m+dye*.35-.435));
-  vec3 g = mix(ground, deep, pool*.62 + rim*.22);
-  float px = uUnit*1.1;
-  float width = .017 + .020*noise(p*1.7+3.);
-  float d = motif(k,p);
-  float line = 1.-smoothstep(width-px,width+px,d);
+// Dye settles in flat pools with a hard rim.
+vec3 dyed(float k, vec3 ground, vec3 deep, vec2 p, float dye){
+  float m = cloud(p*.33+k*9.) + dye*.35;
+  return mix(ground, deep, smoothstep(.40,.47,m)*.62 + (1.-smoothstep(0.,.035,abs(m-.435)))*.22);
+}
+float waxed(int k, vec2 p, vec4 box){
+  vec2 q = abs(uv-box.xy)-box.zw; q.x *= uRes.x/uRes.y;
+  float calm = 1.-smoothstep(0.,.13,length(max(q,0.)));             // step back behind the words
+  calm = max(calm, smoothstep(76.,52.,(1.-uv.y)*uRes.y*uUnit*104.)); // and behind the header
+  float px = uUnit*1.1, width = .017+.020*noise(p*1.7+3.);
+  float line = 1.-smoothstep(width-px,width+px,motif(k,p));
+  if (line < .01) return 0.;
+  line *= .4+.6*smoothstep(0.,.05,crackle(p*1.9));
   // The lines are redrawn in passing, as if the wax pen were still moving over them.
   float pen = smoothstep(.36,.66,noise(p*.21+vec2(uTime*.11,-uTime*.07)*uMotion));
-  float show = mix(.22,.86,pen)*mix(1.,.20,calm);
-  line *= 1.-.75*(1.-smoothstep(.0,.05,crackle(p*1.9)))*.8;
-  return mix(g, wax, line*show);
+  return line*mix(.22,.86,pen)*mix(1.,.20,calm);
 }
 void main(){
   vec4 c = texture(uCloth,(uv-.5)*INSET+.5);
-  float asp = uRes.x/uRes.y;
-  vec2 carried = c.xy*uRes.y*uUnit;
-  vec2 p = (gl_FragCoord.xy-.5*uRes)*uUnit + carried + vec2(0.,-uScroll);
-  // The next colour climbs the threads and gets ahead of itself in places.
-  float open = smoothstep(0.,.10,uEdge)*smoothstep(1.,.90,uEdge)*uMotion;
-  float x = uv.x*asp + c.x*.6;
-  float climb = (noise(vec2(x*3.,uTime*.12))-.5)*.16 + (noise(vec2(x*13.,uTime*.2))-.5)*.055 + (noise(vec2(x*70.,2.))-.5)*.022 + c.y*.5;
-  float lead = uEdge + open*climb - uv.y;
-  float k = smoothstep(-.5,.5,lead*uRes.y);
-  vec2 q = abs(uv-uCalm.xy)-uCalm.zw; q.x *= asp;
-  float calm = 1.-smoothstep(0.,.13,length(max(q,0.)));
-  calm = max(calm, smoothstep(76.,52.,(1.-uv.y)*uRes.y*uUnit*104.)); // and behind the header
-  float dye = c.z;
-  vec3 g = k<.999 ? dyed(uMotifA,uGroundA,uDeepA,uWaxA,p,dye,calm) : vec3(0.);
-  if (k>.001) g = mix(g, dyed(uMotifB,uGroundB,uDeepB,uWaxB,p,dye,calm), k);
-  g = mix(g, uDeepB, open*smoothstep(-.022,0.,lead)*smoothstep(.012,0.,lead)*.8);
+  vec2 p = (gl_FragCoord.xy-.5*uRes)*uUnit + c.xy*uRes.y*uUnit + vec2(0.,-uScroll);
+  // The next colour soaks in: tongues of thin wash run ahead, the dye gathers at its rim, and the old wax
+  // holds out for a while before the new pattern is drawn.
+  float open = smoothstep(0.,.14,uEdge)*smoothstep(1.,.86,uEdge)*uMotion;
+  float lead = uEdge-uv.y;
+  if (open > 0.) {
+    vec2 x = vec2(uv.x*uRes.x/uRes.y+c.x, uv.y+c.y);
+    lead += open*((cloud(x*vec2(2.1,1.5)+float(uMotifB)*5.)-.5)*.42 + (noise(x*vec2(26.,11.))-.5)*.022 + (noise(x*vec2(90.,40.))-.5)*.008);
+  }
+  float px = 1./uRes.y, k = smoothstep(-px,px,lead), dye = c.z;
+  float wash = open*smoothstep(-.055,-.049,lead+.02*(noise(p*2.3)-.5))*(1.-k);
+  vec3 g = k<.999 ? dyed(float(uMotifA),uGroundA,uDeepA,p,dye) : vec3(0.);
+  if (k+wash>.001) {
+    vec3 b = dyed(float(uMotifB),uGroundB,uDeepB,p,dye);
+    b = mix(b, uDeepB, open*(.85*smoothstep(.016,0.,lead)+.45*smoothstep(.13,.0,lead)));
+    g = mix(g, b, k+wash*.42);
+  }
+  float hold = mix(k, smoothstep(.05,.11,lead+.05*(noise(p*1.3)-.5)), open), draw = mix(k, smoothstep(.09,.24,lead), open);
+  if (hold<.999) g = mix(g, uWaxA, waxed(uMotifA,p,uCalmA)*(1.-hold));
+  if (draw>.001) g = mix(g, uWaxB, waxed(uMotifB,p,uCalmB)*draw);
   // Warp and weft.
   vec2 w = gl_FragCoord.xy*uUnit*34.;
-  float weave = sin(w.x*3.14159)*sin(w.y*3.14159)*.5 + (noise(vec2(w.x*.5,w.y*.03))+noise(vec2(w.x*.03,w.y*.5))-1.);
-  g *= 1.+.03*weave;
-  g *= g;
-
-  vec3 dir = vec3((uv*2.-1.)*uView, -uCamZ);
-  vec3 wp = vec3(uCam.xy,uCamZ) + dir*((uCamZ+.62)/uCamZ);
-  vec3 s = (uLightVP*vec4(wp,1.)).xyz*.5+.5;
-  float sh = 0., R = uTexel*7.;
-  for (int i=0;i<12;i++){ float a = float(i)*2.39996, r = sqrt((float(i)+.5)/12.)*R; sh += texture(uShadow, vec3(s.xy+vec2(cos(a),sin(a))*r, s.z-.004)); }
-  sh /= 12.;
-  if (s.x<0.||s.x>1.||s.y<0.||s.y>1.) sh = 1.;
-  o = vec4(sqrt(g*mix(.42,1.,sh)),1.);
+  g *= 1.+.03*(sin(w.x*3.14159)*sin(w.y*3.14159)*.5 + noise(vec2(w.x*.5,w.y*.03))+noise(vec2(w.x*.03,w.y*.5))-1.);
+  o = vec4(g*sqrt(mix(.42,1.,texture(uShade,uv).r)),1.);
 }`;
 
 type Target = { fbo: WebGLFramebuffer; tex: WebGLTexture };
@@ -207,16 +219,60 @@ export class Cloth {
   private flow: Program; private pressure: Program; private project: Program; private carry: Program;
   private vel: Target[] = []; private pre: Target[] = []; private cloth: Target[] = [];
   private size = [0, 0, 0, 0];
+  private shade: Program; private ground: Program; private soft: Target | undefined; private softSize = [0, 0]; private noise: WebGLTexture;
+  private owed = 0; private odd = false;
 
   constructor(private gl: WebGL2RenderingContext, program: (vs: string, fs: string) => Program) {
     [this.flow, this.pressure, this.project, this.carry] = [FLOW, PRESSURE, PROJECT, CARRY].map((f) => program(CLOTH_VS, f));
+    this.shade = program(CLOTH_VS, SHADE);
+    this.ground = program(BEHIND_VS, CLOTH_FS);
+    const n = 64, grey = new Uint8Array(n * n).map(() => Math.random() * 256);
+    this.noise = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.noise);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, n, n, 0, gl.RED, gl.UNSIGNED_BYTE, grey);
+    for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.LINEAR);
   }
 
-  get texture() { return this.cloth[0].tex; }
+  /** Call before the rice is drawn: puts its shadow in a small texture. */
+  castShadow(f: Frame, w: number, h: number, view: number[], camZ: number, light: Mat, shadow: WebGLTexture) {
+    const gl = this.gl, size = [Math.ceil(w / 4), Math.ceil(h / 4)], p = this.shade;
+    if (size[0] !== this.softSize[0] || size[1] !== this.softSize[1]) {
+      if (this.soft) { gl.deleteFramebuffer(this.soft.fbo); gl.deleteTexture(this.soft.tex); }
+      this.soft = this.target(size[0], size[1]); this.softSize = size;
+    }
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.soft!.fbo); gl.viewport(0, 0, size[0], size[1]);
+    gl.useProgram(p.p);
+    this.read(p, 'uShadow', 2, shadow);
+    gl.uniform2fv(p.u('uView'), view); gl.uniform2fv(p.u('uCam'), f.cam); gl.uniform1f(p.u('uCamZ'), camZ);
+    gl.uniform1f(p.u('uTexel'), 2.2 / 1024); gl.uniformMatrix4fv(p.u('uLightVP'), false, light);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** Call after the rice is drawn. */
+  draw(f: Frame, w: number, h: number) {
+    const gl = this.gl, g = this.ground;
+    gl.depthFunc(gl.LEQUAL);
+    gl.useProgram(g.p);
+    this.read(g, 'uCloth', 0, this.cloth[0].tex); this.read(g, 'uShade', 1, this.soft!.tex); this.read(g, 'uNoise', 2, this.noise);
+    gl.uniform2f(g.u('uRes'), w, h);
+    for (const [k, d, calm] of [['A', f.dyeA, f.calmA], ['B', f.dyeB, f.calmB]] as const) {
+      gl.uniform3fv(g.u(`uGround${k}`), d.ground); gl.uniform3fv(g.u(`uDeep${k}`), d.deep); gl.uniform3fv(g.u(`uWax${k}`), d.wax);
+      gl.uniform1i(g.u(`uMotif${k}`), d.motif); gl.uniform4fv(g.u(`uCalm${k}`), calm);
+    }
+    gl.uniform1f(g.u('uUnit'), 1 / (f.dpr * 104)); gl.uniform1f(g.u('uScroll'), f.scroll / 104);
+    gl.uniform1f(g.u('uEdge'), f.edge); gl.uniform1f(g.u('uTime'), f.time); gl.uniform1f(g.u('uMotion'), f.still ? 0 : 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.depthFunc(gl.LESS);
+  }
+
+  private read(p: Program, name: string, unit: number, tex: WebGLTexture) {
+    this.gl.activeTexture(this.gl.TEXTURE0 + unit); this.gl.bindTexture(this.gl.TEXTURE_2D, tex); this.gl.uniform1i(p.u(name), unit);
+  }
 
   /** Grid cells stay square, so the fluid moves the same way on a phone and on a wide screen. */
   resize(aspect: number) {
-    const rows = aspect > 1 ? 96 : 150, fine = aspect > 1 ? 288 : 400;
+    const rows = aspect > 1 ? 80 : 120, fine = aspect > 1 ? 240 : 340;
     const size = [Math.round(rows * aspect), rows, Math.round(fine * aspect), fine];
     if (size.every((n, i) => n === this.size[i])) return;
     const gl = this.gl;
@@ -227,13 +283,17 @@ export class Cloth {
   }
 
   step(dt: number, time: number, t: Touch) {
+    // Fast screens do not need the fluid on every frame.
+    this.owed += dt; this.odd = !this.odd;
+    if (dt < 0.012 && this.odd) return;
+    dt = this.owed; this.owed = 0;
     const gl = this.gl, [w, h, W, H] = this.size;
     gl.disable(gl.DEPTH_TEST);
     this.pass(this.flow, this.vel, w, h, { uVel: this.vel[0] }, (p) => {
       gl.uniform1f(p.u('uDt'), dt); gl.uniform1f(p.u('uTime'), time); gl.uniform1f(p.u('uStir'), t.stir);
       gl.uniform4fv(p.u('uHand'), t.hand); gl.uniform4fv(p.u('uDrop'), t.drop);
     });
-    for (let i = 0; i < 12; i++) this.pass(this.pressure, this.pre, w, h, { uVel: this.vel[0], uPre: this.pre[0] });
+    for (let i = 0; i < 7; i++) this.pass(this.pressure, this.pre, w, h, { uVel: this.vel[0], uPre: this.pre[0] });
     this.pass(this.project, this.vel, w, h, { uVel: this.vel[0], uPre: this.pre[0] });
     this.pass(this.carry, this.cloth, W, H, { uVel: this.vel[0], uCloth: this.cloth[0] }, (p) => {
       gl.uniform1f(p.u('uDt'), dt);
