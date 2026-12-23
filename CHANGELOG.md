@@ -3,6 +3,25 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- The maze plays itself. The player clears all 246 dots in one lap while four ghosts roam the corridors, and the whole
+  round is worked out in advance so they never collide.
+- The globe turns up and down as well as sideways.
+
+### Changed
+
+- Banjir Alert Kedah is now a flooded model of Alor Setar: Masjid Zahir, Menara Alor Setar, stilt houses, paddy and
+  Gunung Jerai, with rain, a rescue boat and a river that rises and falls. Each phone is a grain on a roof.
+- The stream, the rice and the click are now built from public domain recordings. The old rice sounded like bubbles.
+- Clicking or dragging no longer highlights text.
+
+### Fixed
+
+- Coasts that cross the 180° line, and Antarctica, are drawn whole on the globe.
+
 ## [0.2.0] - 2026-12-23
 
 New colours, a background that moves, and a smoother page.

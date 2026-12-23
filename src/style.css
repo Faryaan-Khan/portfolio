@@ -10,7 +10,7 @@
 
 *{box-sizing:border-box;min-width:0;margin:0}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{font:400 17px/1.5 "Hanken Grotesk Variable","Helvetica Neue",Arial,sans-serif;background:#1f4c7c;color:#f4f6f1;overflow-x:clip}
+body{-webkit-user-select:none;user-select:none;font:400 17px/1.5 "Hanken Grotesk Variable","Helvetica Neue",Arial,sans-serif;background:#1f4c7c;color:#f4f6f1;overflow-x:clip}
 a{color:inherit;text-underline-offset:.18em;text-decoration-thickness:.08em}
 button,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:4px}

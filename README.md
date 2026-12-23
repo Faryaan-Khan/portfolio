@@ -29,7 +29,7 @@ project and become the next.
 | Project | Scene | Where the shape comes from |
 | --- | --- | --- |
 | Nasi Lemak Index | Peninsular Malaysia, each state as tall as its basket is dear | The project's own quarterly price table |
-| Banjir Alert Kedah | Phones on flood water, one grain per phone alerted | The project's targeting study: 43,900, 16,700 or 770 |
+| Banjir Alert Kedah | Alor Setar under flood water, one roof grain per phone alerted | The project's targeting study: 43,900, 16,700 or 770 |
 | DodoFare | A globe with flight routes | Routes on the DodoFare dashboard, Natural Earth coastlines |
 | OfferLens MY | A salary split into heaps, to scale by volume | The app's payslip rules, run live by the slider |
 | Anime Auction Draft | A hand of cards; the middle one turns over | The game's card design |
@@ -73,7 +73,8 @@ Every pull request is type-checked and built. Pushing to `main` deploys to GitHu
 
 Coastlines are from [Natural Earth](https://www.naturalearthdata.com). Price data is from
 [PriceCatcher](https://data.gov.my), KPDN and DOSM, CC BY 4.0. The typefaces are Anybody and Hanken Grotesk, under the
-SIL Open Font License.
+SIL Open Font License. The stream, rice and water drop were rendered with
+[Earshot](https://github.com/Leonxlnx/earshot) from public domain recordings.
 
 ## Licence
 

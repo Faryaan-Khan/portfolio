@@ -20,6 +20,8 @@ export interface Frame {
   /** Each chapter's words: centre and half-size as fractions. The pattern steps back behind them. */
   calmA: number[]; calmB: number[]; scroll: number; dpr: number;
   pointer: number[]; trail: number[]; burst: number[]; ripple: number[]; cam: [number, number];
+  /** Who is where in the maze. */
+  movers: { at: Float32Array; speed: Float32Array; beat: number };
   level: number; flip: number; lit: number[]; still: boolean;
   /** Advance the simulation without drawing it. */
   simOnly?: boolean;
@@ -144,6 +146,7 @@ export class Engine {
     const d = this.dress;
     gl.useProgram(d.p);
     this.bind(d, 'uPos', 0, s.pos); this.bind(d, 'uVel', 1, s.vel); this.bind(d, 'uColA', 2, f.a.tex.col); this.bind(d, 'uColB', 3, f.b.tex.col);
+    this.bind(d, 'uPosA', 4, f.a.tex.pos); this.bind(d, 'uPosB', 5, f.b.tex.pos);
     gl.uniform2f(d.u('uSize'), f.a.size, f.b.size); gl.uniform2f(d.u('uFlat'), f.a.flat, f.b.flat);
     gl.uniform1i(d.u('uKindA'), f.a.kind); gl.uniform1i(d.u('uKindB'), f.b.kind);
     gl.uniform1f(d.u('uTime'), f.time); gl.uniform1f(d.u('uLevel'), f.level); gl.uniform3fv(d.u('uLit'), f.lit);
@@ -206,6 +209,7 @@ export class Engine {
     gl.uniform1f(q.u('uFront'), (f.edge * 2 - 1) * (this.view[1] + 1.4)); gl.uniform1f(q.u('uSnap'), f.still ? 1 : 0);
     gl.uniform4fv(q.u('uPointer'), f.pointer); gl.uniform2fv(q.u('uTrail'), f.trail); gl.uniform4fv(q.u('uBurst'), f.burst); gl.uniform4fv(q.u('uRipple'), f.ripple);
     gl.uniform1f(q.u('uLevel'), f.level); gl.uniform1f(q.u('uFlip'), f.flip);
+    gl.uniform4fv(q.u('uMover'), f.movers.at); gl.uniform2fv(q.u('uSpeed'), f.movers.speed); gl.uniform1f(q.u('uBeat'), f.movers.beat);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.flipState = 1 - this.flipState;
   }

@@ -1,6 +1,7 @@
 import data from './data/scenes.json';
 import { WIDTH, type Points } from './engine';
 import { payslip } from './payroll';
+import { COLS, play } from './play';
 
 type V3 = [number, number, number];
 export interface Label { at: V3; text: string; sub?: string }
@@ -45,10 +46,10 @@ class Pen {
     this.pos = new Float32Array(size * 4); this.col = new Uint8Array(size * 4);
     this.r = rng(seed);
   }
-  put(x: number, y: number, z: number, c: V3, a = 0) {
+  put(x: number, y: number, z: number, c: V3, a = 0, w = 0) {
     if (this.i >= this.n) return;
     const o = this.i++ * 4;
-    this.pos[o] = x; this.pos[o + 1] = y; this.pos[o + 2] = z;
+    this.pos[o] = x; this.pos[o + 1] = y; this.pos[o + 2] = z; this.pos[o + 3] = w;
     this.col[o] = c[0]; this.col[o + 1] = c[1]; this.col[o + 2] = c[2]; this.col[o + 3] = a * 255;
   }
   share(fraction: number, f: (t: number) => void) {
@@ -169,28 +170,109 @@ export const malaysia: Scene = {
 
 /** Audience sizes from the flood project's targeting study (200,000 synthetic subscribers). */
 export const AUDIENCE = { radius: 43_900, district: 16_700, streets: 770 };
+const FIELD = 1.9; // half-width of the model
+/** Alor Setar in flood: Masjid Zahir, Menara Alor Setar, stilt houses, paddy and Gunung Jerai, on a river that rises and falls. */
 export const flood: Scene = {
-  kind: 1, grain: 0.026, flat: 0.3, w: 1.95, h: 1.5, tilt: 0.62, turn: 0.5, sway: 0.14,
+  kind: 1, grain: 0.02, flat: 0.35, w: 2.3, h: 1.5, tilt: 0.4, turn: -0.2, sway: 0.16,
   build(n) {
-    const p = new Pen(n, 3), scale = n / Math.round(RECORDS / 1000), R = 1.55;
-    const disc = (cx: number, cz: number, r: number): [number, number] => { const a = p.r() * 6.283, q = Math.sqrt(p.r()) * r; return [cx + Math.cos(a) * q, cz + Math.sin(a) * q]; };
-    // One grain is one phone (or four, on small screens). Alpha says which audiences include it.
-    const phone = (x: number, z: number, a: number) => p.put(x, 0.07 + p.r() * 0.03, z, rgb(C.rice), a);
-    const cell = { x: 0.32, z: 0.28, r: 0.17 }, district = { x: 0.2, z: 0.18, r: 0.95 };
-    const streets = Math.round(AUDIENCE.streets * scale);
-    for (let i = 0; i < streets; i++) phone(cell.x + (p.r() - 0.5) * cell.r * 2, cell.z + (p.r() - 0.5) * cell.r * 1.5, 0.75);
-    for (let i = streets; i < AUDIENCE.district * scale; i++) phone(...disc(district.x, district.z, district.r), 0.5);
-    for (let i = Math.round(AUDIENCE.district * scale); i < AUDIENCE.radius * scale; i++) {
-      let q = disc(0, 0, R);
-      while (Math.hypot(q[0] - district.x, q[1] - district.z) < district.r) q = disc(0, 0, R);
-      phone(...q, 0.25);
-    }
-    p.rest(() => {
-      const [x, z] = disc(0, 0, 2.0), y = p.r();
-      p.put(x, -y * y * 0.34, z, mix(rgb(C.sea), rgb(C.seaLight), p.r() * 0.8 - y * 0.4));
+    const p = new Pen(n, 3), scale = n / Math.round(RECORDS / 1000), r = p.r;
+    const WALL = rgb('#f3ead2'), DARK = rgb('#23262b'), WOOD = rgb('#8a5a35'), RIVER = rgb('#2f7f9c'), DEEP = rgb('#174a63'), SILT = rgb('#8d8a66'), FOAM = rgb('#d8eef0');
+    const TINS = [C.rice, '#dfe6e2', '#c3d2d8', '#e9dfc6'].map(rgb);
+    /** A box of grains on its sides and top. */
+    const box = (x: number, y: number, z: number, w: number, h: number, d: number, c: V3, a = 0) => {
+      const f = r() * (2 * (w + d) * h + w * d), side = 2 * (w + d) * h;
+      if (f > side) return p.put(x + (r() - 0.5) * w, y + h, z + (r() - 0.5) * d, c, a);
+      const t = r() * 2 * (w + d), v = y + r() * h;
+      if (t < w) p.put(x - w / 2 + t, v, z + d / 2, c, a); else if (t < 2 * w) p.put(x - w / 2 + t - w, v, z - d / 2, c, a);
+      else if (t < 2 * w + d) p.put(x - w / 2, v, z - d / 2 + t - 2 * w, c, a); else p.put(x + w / 2, v, z - d / 2 + t - 2 * w - d, c, a);
+    };
+    /** An onion dome with its spire. */
+    const dome = (x: number, y: number, z: number, R: number) => {
+      if (r() < 0.04) { p.put(x, y + R * (1.2 + r() * 0.75), z, rgb(C.yellow)); return; }
+      const h = r(), a = r() * 6.283, q = h < 0.35 ? 0.86 + 0.14 * Math.sin((h / 0.35) * 1.57) : Math.cos(((h - 0.35) / 0.65) * 1.57) ** 0.8;
+      p.put(x + Math.cos(a) * q * R, y + h * R * 1.3, z + Math.sin(a) * q * R, DARK);
+    };
+
+    // Houses. Every grain on a roof is one phone (or four, on small screens). Alpha says which audiences include it.
+    type House = [number, number, number];
+    const street: House[] = [[-1.05, 1.18, 0.35], [-0.12, 1.24, -0.25], [0.82, 1.16, 0.3]];
+    const town: House[] = [[-1.36, 0.5, 0.5], [-0.88, 0.2, -0.3], [0.86, 0.42, -0.5], [1.38, 0.66, 0.4], [0.72, -0.3, 0.3], [1.5, 0.12, -0.3]];
+    const far: House[] = [[-1.55, -0.1, -0.4], [-1.15, -0.38, 0.4], [-0.55, -0.72, 0.2], [-0.05, -0.85, -0.3], [0.45, -0.95, 0.4], [1.5, -0.5, 0.4], [1.4, -1.1, -0.3], [0.9, -1.25, 0.2]];
+    const W = 0.36, D = 0.25, FLOOR = 0.13, EAVES = 0.28;
+    const turned = ([x, z, a]: House, u: number, v: number): [number, number] => [x + u * Math.cos(a) + v * Math.sin(a), z - u * Math.sin(a) + v * Math.cos(a)];
+    const roof = (h: House, k: number, a: number) => { // a steep Malay roof, wider than the walls
+      const s = r() * 2 - 1, u = (r() - 0.5) * (W + 0.1) * (1 - 0.16 * (1 - Math.abs(s))), [x, z] = turned(h, u, s * (D / 2 + 0.06));
+      p.put(x, EAVES + 0.17 * (1 - Math.abs(s)) ** 0.9 - 0.02, z, Math.abs(s) < 0.07 ? rgb('#7d8c8e') : mix(TINS[k % 4], rgb('#8fa3a8'), s < 0 ? 0.35 : Math.sin(u * 150) > 0.55 ? 0.22 : 0), a);
+    };
+    const inner = Math.round(AUDIENCE.streets * scale), middle = Math.round(AUDIENCE.district * scale), outer = Math.round(AUDIENCE.radius * scale);
+    for (let i = 0; i < outer; i++) i < inner ? roof(street[i % 3], i % 3, 0.75) : i < middle ? roof(town[i % town.length], i % town.length, 0.5) : roof(far[i % far.length], i % far.length, 0.25);
+    const houses = [...street, ...town, ...far];
+    p.share(0.075, () => {
+      const h = houses[Math.floor(r() * houses.length)], k = r();
+      if (k < 0.16) { const [x, z] = turned(h, (Math.floor(r() * 3) - 1) * W * 0.42, (Math.floor(r() * 2) - 0.5) * D * 0.8); p.put(x, r() * FLOOR, z, WOOD); return; }
+      const f = r() < 0.62, u = f ? (r() - 0.5) * W : (r() < 0.5 ? -W : W) / 2, v = f ? (r() < 0.5 ? -D : D) / 2 : (r() - 0.5) * D, y = r(), [x, z] = turned(h, u, v);
+      const opening = f && y > 0.25 && (Math.abs(u) < 0.03 || (y < 0.8 && Math.abs(Math.abs(u) - 0.11) < 0.03));
+      p.put(x, FLOOR + y * (EAVES - FLOOR), z, opening ? DARK : WOOD);
+    });
+    for (let i = 0; i < 2600 * scale; i++) roof(street[i % 3], i % 3, 0); // the street's roofs are mostly tin: only 770 grains there are phones
+
+    // Masjid Zahir: cream halls, arches, five black domes and a minaret.
+    const M = { x: -0.1, z: 0.1 };
+    p.share(0.085, () => {
+      const k = r();
+      if (k < 0.52) {
+        const y = r() * 0.42, front = r() < 0.6, u = (r() - 0.5) * 0.9, arch = Math.abs((((u / 0.9 + 0.5) * 5) % 1) - 0.5) < 0.27 && y > 0.05 && y < 0.29;
+        front ? p.put(M.x + u, y, M.z + (r() < 0.75 ? 0.28 : -0.28), arch ? DARK : WALL) : box(M.x, 0, M.z, 0.9, 0.42, 0.56, WALL);
+      } else if (k < 0.62) box(M.x, 0.42, M.z, 0.3, 0.1, 0.3, WALL);
+      else if (k < 0.8) dome(M.x, 0.52, M.z, 0.24);
+      else if (k < 0.92) { const c = Math.floor(r() * 4); dome(M.x + (c % 2 ? 0.35 : -0.35), 0.43, M.z + (c > 1 ? 0.19 : -0.19), 0.1); }
+      else if (k < 0.98) box(M.x - 0.56, 0, M.z + 0.12, 0.09, 0.9, 0.09, WALL);
+      else dome(M.x - 0.56, 0.9, M.z + 0.12, 0.07);
+    });
+    // Menara Alor Setar: a slim shaft, a wide pod and a mast.
+    p.share(0.042, () => {
+      const k = r(), a = r() * 6.283; let y: number, q: number, c = WALL;
+      if (k < 0.45) { y = r() * 1.18; q = 0.062 - y * 0.018; }
+      else if (k < 0.88) { const t = r(); y = 1.14 + t * 0.22; q = 0.045 + 0.115 * Math.sin(Math.min(1, t * 1.5) * 1.57) * (t > 0.8 ? 0.75 : 1); c = t > 0.42 && t < 0.68 ? rgb('#3c6f8f') : WALL; }
+      else { const t = r(); y = 1.36 + t * 0.42; q = 0.018 * (1 - t); c = Math.floor(t * 5) % 2 ? WALL : rgb(C.red); }
+      p.put(0.98 + Math.cos(a) * q, y, -0.42 + Math.sin(a) * q, c);
+    });
+    // Gunung Jerai, far behind the fields.
+    p.share(0.085, () => {
+      const a = r() * 6.283, q = Math.sqrt(r()), ridge = 1 + 0.13 * Math.sin(a * 5 + 1) + 0.06 * Math.sin(a * 11), h = (1 - q) ** 1.15 * (0.84 + 0.12 * Math.sin(a * 5 + 1) * q);
+      p.put(-0.78 + Math.cos(a) * q * 0.92 * ridge, h, -1.28 + Math.sin(a) * q * 0.42 * ridge, mix(rgb('#1f5b3a'), rgb('#5c8f4a'), r() * 0.5 + h * 0.5));
+    });
+    // Paddy in rows, going under as the water comes up.
+    p.share(0.05, () => {
+      const [cx, cz, w, d] = ([[-1.45, 0.85, 0.6, 0.2], [1.45, 0.92, 0.5, 0.2], [-0.55, 0.82, 0.8, 0.2], [0.4, 0.82, 0.7, 0.2], [-0.55, 1.5, 0.6, 0.14], [1.4, 1.45, 0.6, 0.18]] as const)[Math.floor(r() * 6)];
+      const y = r(); p.put(cx + (Math.round((r() - 0.5) * 22) / 22) * w + (r() - 0.5) * 0.02, y * 0.17, cz + (Math.round((r() - 0.5) * 5) / 5) * d + (r() - 0.5) * 0.02, mix(rgb(C.leaf), rgb('#b9d65a'), y));
+    });
+    // Coconut palms.
+    const palms: [number, number, number][] = [[-1.5, 1.2, 0.62], [0.42, 1.08, 0.5], [1.32, 1.08, 0.66], [-1.62, 0.3, 0.6], [1.7, 0.42, 0.62], [-0.9, 0.62, 0.5]];
+    p.share(0.045, () => {
+      const [x, z, h] = palms[Math.floor(r() * palms.length)], bend = 0.12;
+      if (r() < 0.28) { const t = r(); p.put(x + bend * t * t, t * h, z + (r() - 0.5) * 0.02, WOOD); return; }
+      const a = (Math.floor(r() * 8) / 8) * 6.283, t = r(), across = (r() - 0.5) * 0.07 * (1 - t);
+      p.put(x + bend + Math.cos(a) * t * 0.24 - Math.sin(a) * across, h + 0.09 * Math.sin(t * 2.4) - t * t * 0.13, z + Math.sin(a) * t * 0.24 + Math.cos(a) * across, mix(rgb(C.leafDark), rgb('#5fae4a'), t));
+    });
+    // An orange rescue boat with two people in it.
+    p.share(0.018, () => {
+      if (r() < 0.24) { const k = r() < 0.5 ? -0.07 : 0.09, y = r(), a = r() * 6.283, q = 0.03; p.put(k + Math.cos(a) * q, 0.06 + y * 0.15, 1.5 + Math.sin(a) * q, y > 0.7 ? rgb('#7a4a2c') : rgb(C.yellow), 0.94); return; }
+      const t = r() * 2 - 1, half = 0.085 * (1 - t * t * t * t), s = r() * 2 - 1, y = Math.abs(s) ** 2;
+      p.put(t * 0.24, y * 0.08 + t * t * 0.045, 1.5 + s * half, rgb(C.orange), 0.94);
+    });
+    p.share(0.02, () => p.put((r() * 2 - 1) * FIELD, 0, (r() * 2 - 1) * 1.5, rgb('#dfeef2'), 0.05, r())); // rain
+    p.rest(() => { // the water, a slab with a cut face at the front and sides
+      const top = r() < 0.76, u = r() * 2 - 1, v = r() * 2 - 1, edge = r() < 0.55;
+      const streak = Math.sin(v * 21 + Math.sin(u * 5) * 1.6) > 0.86;
+      if (top) p.put(u * FIELD, 0, v * 1.75, streak ? FOAM : mix(RIVER, SILT, r() ** 2 * 0.55), 1);
+      else { const y = r(); p.put(edge ? u * FIELD : Math.sign(u) * FIELD, -y * 0.3, edge ? 1.75 : v * 1.75, mix(RIVER, DEEP, y), 1); }
     });
     return p.done();
   },
+  labels: () => [
+    { at: [-0.1, 1.02, 0.1], text: 'Masjid Zahir' }, { at: [0.98, 1.86, -0.42], text: 'Menara Alor Setar' }, { at: [-0.78, 0.96, -1.28], text: 'Gunung Jerai' },
+  ],
 };
 
 const sphere = (lon: number, lat: number, r: number): V3 => {
@@ -209,11 +291,15 @@ export const globe: Scene = {
     const p = new Pen(n, 4), W = 1440, H = 720;
     const g = surface(W, H);
     for (const ring of data.land) {
-      // Islands cut by the 180° line would be drawn right across the map.
-      if (ring.length < 40 && ring.some(([x]) => x > 179) && ring.some(([x]) => x < -170)) continue;
-      g.beginPath();
-      ring.forEach(([lon, lat], i) => { const x = (lon + 180) * 4, y = (90 - lat) * 4; i ? g.lineTo(x, y) : g.moveTo(x, y); });
-      g.fill();
+      // Follow each coast past the 180° line instead of jumping back across the map, then draw it on both sides.
+      let turn = 0;
+      const line = ring.map(([lon, lat], i) => { if (i) { const step = lon - ring[i - 1][0]; if (step > 180) turn -= 360; else if (step < -180) turn += 360; } return [lon + turn, lat]; });
+      if (Math.abs(line.at(-1)![0] - line[0][0]) > 180) line.push([line.at(-1)![0], -90], [line[0][0], -90]); // Antarctica goes right round
+      for (const shift of [-360, 0, 360]) {
+        g.beginPath();
+        line.forEach(([lon, lat], i) => { const x = (lon + shift + 180) * 4, y = (90 - lat) * 4; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+        g.fill();
+      }
     }
     const d = g.getImageData(0, 0, W, H).data, R = 1.35;
     const isLand = (lon: number, lat: number) => d[(Math.min(H - 1, Math.floor((90 - lat) * 4)) * W + Math.min(W - 1, Math.floor((lon + 180) * 4))) * 4 + 3] > 127;
@@ -339,24 +425,24 @@ export const mazeScene: Scene = {
         g.stroke();
       }));
     }, p.r);
-    const dots: [number, number, number][] = [];
-    data.board.forEach((row, r) => [...row].forEach((c, i) => { if (c === '1') dots.push([i + 0.5, r + 0.5, 0.02]); if (c === '2') dots.push([i + 0.5, r + 0.5, 0.055]); }));
+    const dots: [number, number, number, number][] = [], { eaten } = play();
+    data.board.forEach((row, r) => [...row].forEach((c, i) => { const beat = eaten.get(r * COLS + i) ?? 1e6; if (c === '1') dots.push([i + 0.5, r + 0.5, 0.02, beat]); if (c === '2') dots.push([i + 0.5, r + 0.5, 0.055, beat]); }));
     p.share(0.13, () => {
-      const [i, r, w] = dots[Math.floor(p.r() * dots.length)], a = p.r() * 6.283, q = Math.sqrt(p.r()) * w;
-      p.put(X(i * T) + Math.cos(a) * q, Y(r * T) + Math.sin(a) * q, 0.05 + p.r() * 0.04, rgb(C.yellow));
+      const [i, r, w, beat] = dots[Math.floor(p.r() * dots.length)], a = p.r() * 6.283, q = Math.sqrt(p.r()) * w;
+      p.put(X(i * T) + Math.cos(a) * q, Y(r * T) + Math.sin(a) * q, 0.05 + p.r() * 0.04, rgb(C.yellow), 0.1, beat);
     });
-    const ghosts: [number, number, string][] = [[7.5, 9.5, C.red], [22.5, 14.5, '#35c6e8'], [14.9, 15.5, '#ff8fb8'], [10.5, 24.5, C.orange]];
+    // The ghosts and the player are built around zero; the simulation carries them along the corridors.
+    const ghosts = [C.red, '#35c6e8', '#ff8fb8', C.orange];
     p.share(0.17, () => {
-      const k = Math.floor(p.r() * 4), [i, r, c] = ghosts[k], R = 0.17;
+      const k = Math.floor(p.r() * 4), R = 0.135;
       let x = 0, y = 0, z = 0;
       do { x = p.r() * 2 - 1; y = p.r() * 2.1 - 1; z = p.r() * 2 - 1; } while (y > 0 ? x * x + y * y + z * z > 1 : x * x + z * z > 1 || y < -0.75 + 0.2 * Math.sin(x * 9));
       const eye = z > 0.45 && Math.abs(Math.abs(x) - 0.38) < 0.17 && Math.abs(y - 0.18) < 0.2;
-      p.put(X(i * T) + x * R, Y(r * T) + y * R, 0.26 + z * R, eye ? rgb('#ffffff') : rgb(c), 0.2 + k * 0.2);
+      p.put(x * R, y * R, 0.2 + z * R, eye ? rgb('#ffffff') : rgb(ghosts[k]), 0.2 + k * 0.2);
     });
     p.share(0.045, () => { // the player
-      let a = 0; do a = p.r() * 6.283; while (a < 0.6 || a > 5.68);
-      const q = Math.sqrt(p.r()) * 0.17, z = Math.sqrt(Math.max(0, 0.03 - q * q)) * (p.r() * 2 - 1);
-      p.put(X(14.9 * T) + Math.cos(a) * q, Y(24.5 * T) + Math.sin(a) * q, 0.2 + z, rgb(C.yellow));
+      const a = (p.r() * 2 - 1) * 3.14159, q = Math.sqrt(p.r()) * 0.145, z = Math.sqrt(Math.max(0, 0.021 - q * q)) * (p.r() * 2 - 1);
+      p.put(Math.cos(a) * q, Math.sin(a) * q, 0.2 + z, rgb(C.yellow), 1);
     });
     p.rest(() => { const q = walls(); p.put(X(q.x), Y(q.y), p.r() * 0.15, rgb('#4d6bff')); });
     return p.done();

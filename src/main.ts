@@ -7,6 +7,7 @@ import * as S from './scenes';
 import { apply, clamp, hex, model, smooth, type Mat } from './math';
 import { payslip } from './payroll';
 import { createSound } from './sound';
+import { move } from './play';
 
 const $ = <T extends HTMLElement>(q: string, root: ParentNode = document) => root.querySelector<T>(q)!;
 const root = document.documentElement;
@@ -33,7 +34,7 @@ const COUNT = light ? Math.round(FULL / 4) : FULL;
 const thick = Math.pow(FULL / COUNT, 0.42);
 
 const state = {
-  salary: 4500, level: 0.75, levelTo: 0.75, at: -1, studies: 0, flip: 0, flipTo: 0, dragging: false, turn: 0, turnTo: 0,
+  salary: 4500, level: 0.75, levelTo: 0.75, at: -1, studies: 0, flip: 0, flipTo: 0, dragging: false, turn: 0, turnTo: 0, pitch: 0, pitchTo: 0,
   pointer: { x: 99, y: 99, on: 0, speed: 0, dx: 0, dy: 0, px: 99, py: 99 }, drip: { x: 0.5, y: 0.5, r: 0.1, t: 0 }, burst: { x: 0, y: 0, t: 9, k: 0 }, ripple: { x: 0, y: 0, t: 9 },
   cam: [0, 0] as [number, number],
 };
@@ -43,7 +44,7 @@ const state = {
 const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 for (const el of document.querySelectorAll('[data-count]')) el.textContent = COUNT.toLocaleString('en');
 for (const el of document.querySelectorAll('[data-per]')) el.textContent = Math.round(S.RECORDS / COUNT / 1000) === 1 ? '1,000' : '4,000';
-for (const el of document.querySelectorAll('[data-phones]')) el.textContent = light ? 'One grain is four phones.' : 'One grain is one phone.';
+for (const el of document.querySelectorAll('[data-phones]')) el.textContent = light ? 'One roof grain is four phones.' : 'One roof grain is one phone.';
 
 /** One short beat that says the press was heard. */
 const pulse = (el: HTMLElement) => { if (!still.matches) el.animate([{ scale: 1 }, { scale: 1.06, offset: 0.35 }, { scale: 1 }], { duration: 320, easing: 'cubic-bezier(.3,.7,.3,1)' }); };
@@ -195,7 +196,7 @@ async function start() {
     const sway = still.matches ? 0 : (s.sway ?? 0) * (Math.sin(time * 0.35) * 0.6 + (local - 0.5) * 1.6);
     const spin = still.matches ? 0 : (s.spin ?? 0) * time;
     const px = still.matches ? 0 : state.cam[0] * 0.25;
-    return { mat: model(x, y, scale, s.tilt + state.cam[1] * -0.1, s.turn + sway + spin + px + (s.spin ? state.turn : 0)), scale };
+    return { mat: model(x, y, scale, s.tilt + state.cam[1] * -0.1 + (s.spin ? state.pitch : 0), s.turn + sway + spin + px + (s.spin ? state.turn : 0)), scale };
   };
   const slot = (i: number, time: number): Slot => {
     const { mat, scale } = place(i, time), s = scenes[i];
@@ -218,7 +219,7 @@ async function start() {
       shown.add(k);
       s.labels().forEach((l, j) => {
         const e = els[j], w = apply(mat, l.at), c = apply(engine.vp, w);
-        if (e.lastElementChild!.textContent !== (l.sub ?? '')) { e.firstElementChild!.textContent = l.text; e.lastElementChild!.textContent = l.sub ?? ''; }
+        if (e.firstElementChild!.textContent !== l.text || e.lastElementChild!.textContent !== (l.sub ?? '')) { e.firstElementChild!.textContent = l.text; e.lastElementChild!.textContent = l.sub ?? ''; }
         e.style.opacity = String(visible);
         e.style.transform = `translate(${((c[0] / c[3]) * 0.5 + 0.5) * W}px, ${(0.5 - (c[1] / c[3]) * 0.5) * H}px) translate(-50%, -100%)`;
       });
@@ -227,25 +228,30 @@ async function start() {
 
   /* pointer */
   const globeAt = scenes.indexOf(S.globe);
-  let dragged = 0, grip = 0;
+  let dragged = 0, grip = [0, 0];
   addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || state.studies) return;
     const [x, y] = toWorld(e.clientX, e.clientY), p = state.pointer;
     if (p.on) { p.speed = Math.min(1, p.speed + Math.hypot(x - p.x, y - p.y) * 0.6); p.dx += x - p.x; p.dy += y - p.y; }
     else { p.px = x; p.py = y; }
     p.x = x; p.y = y; p.on = 1;
-    if (state.dragging) { state.turnTo += (e.clientX - grip) * 0.006; dragged += Math.abs(e.clientX - grip); grip = e.clientX; }
+    if (state.dragging) {
+      const dx = e.clientX - grip[0], dy = e.clientY - grip[1];
+      // Up and down stops just short of the poles, so the globe never ends up upside down.
+      state.turnTo += dx * 0.006; state.pitchTo = clamp(state.pitchTo + dy * 0.006, -1.45 - S.globe.tilt, 1.45 - S.globe.tilt);
+      dragged += Math.abs(dx) + Math.abs(dy); grip = [e.clientX, e.clientY];
+    }
   }, { passive: true });
   root.addEventListener('pointerleave', () => { state.pointer.on = 0; });
   const stopDrag = () => { state.dragging = false; root.classList.remove('dragging'); };
   addEventListener('pointerdown', (e) => {
-    dragged = 0; grip = e.clientX;
+    dragged = 0; grip = [e.clientX, e.clientY];
     if (e.pointerType !== 'mouse' || Math.round(state.at) !== globeAt || (e.target as HTMLElement).closest('a,button,input,label,dialog,p,h2')) return;
     state.dragging = true; root.classList.add('dragging');
   });
   addEventListener('pointerup', stopDrag); addEventListener('blur', () => { stopDrag(); state.pointer.on = 0; });
   addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('a,button,input,label,dialog') || still.matches || dragged > 6 || getSelection()?.toString()) return;
+    if ((e.target as HTMLElement).closest('a,button,input,label,dialog') || still.matches || dragged > 6) return;
     const [x, y] = toWorld(e.clientX, e.clientY);
     state.burst = { x, y, t: 0, k: 95 };
     const m = place(scenes.indexOf(S.flood), 0);
@@ -304,7 +310,7 @@ async function start() {
     const ease = 1 - Math.exp(-dt * 5);
     P.speed *= Math.exp(-dt * 3);
     state.flip += (state.flipTo - state.flip) * (still.matches ? 1 : ease);
-    state.turn += (state.turnTo - state.turn) * ease;
+    state.turn += (state.turnTo - state.turn) * ease; state.pitch += (state.pitchTo - state.pitch) * ease;
     state.level += (state.levelTo - state.level) * (still.matches ? 1 : ease);
     const camTo = P.on && !state.studies && !still.matches ? [P.x / engine.view[0] * 0.55, P.y / engine.view[1] * 0.35] : [0, 0];
     state.cam[0] += (camTo[0] - state.cam[0]) * ease * 0.5; state.cam[1] += (camTo[1] - state.cam[1]) * ease * 0.5;
@@ -331,7 +337,7 @@ async function start() {
       pointer: [P.x + state.cam[0], P.y + state.cam[1], 0.62, state.studies ? 0 : P.on * P.speed * 95], trail: [P.px + state.cam[0], P.py + state.cam[1]],
       burst: [state.burst.x + state.cam[0], state.burst.y + state.cam[1], state.burst.t, state.burst.t < 3 ? state.burst.k : 0],
       ripple: [state.ripple.x, state.ripple.y, state.ripple.t, state.ripple.t < 5 ? 1 : 0],
-      cam: state.cam, level: state.level, flip: smooth(state.flip), lit: [1, 0.3, 0.1], still: still.matches, simOnly,
+      movers: move(still.matches ? 9 : time, !still.matches), cam: state.cam, level: state.level, flip: smooth(state.flip), lit: [1, 0.3, 0.1], still: still.matches, simOnly,
     };
     // After a gap, let the rice catch up before it is shown.
     if (paused) for (let k = 0; k < 40; k++) engine.frame({ ...frame, time: time += 1 / 30, simOnly: true, riceOnly: true });
