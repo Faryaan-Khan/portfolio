@@ -3,6 +3,15 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.6] - 2026-12-24
+
+A finger does what the mouse does.
+
+### Added
+
+- A finger pushes the rice and drags through the cloth in every direction, also while it scrolls the page.
+- The globe turns up and down by finger as well as sideways, in any swipe that does not start straight up or down.
+
 ## [0.2.5] - 2026-12-24
 
 The phone version, reworked.
@@ -135,6 +144,7 @@ First version.
 - Optional sound, support for reduced motion, and a plain page for browsers without WebGL2.
 - Automatic deployment to GitHub Pages.
 
+[0.2.6]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.6
 [0.2.5]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.5
 [0.2.4]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.4
 [0.2.3]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.3

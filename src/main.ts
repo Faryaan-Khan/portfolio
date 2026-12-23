@@ -284,14 +284,29 @@ async function start() {
   /* pointer */
   const globeAt = scenes.indexOf(S.globe), floodAt = scenes.indexOf(S.flood), mazeAt = scenes.indexOf(S.mazeScene), cardsAt = scenes.indexOf(S.cards);
   let dragged = 0, grip = [0, 0], finger = false;
-  addEventListener('pointermove', (e) => {
-    if (state.studies) return;
-    // A sideways swipe stirs the rice and turns the globe. Up and down stays with the page.
-    finger = e.pointerType !== 'mouse';
-    const [x, y] = toWorld(e.clientX, e.clientY), p = state.pointer;
+  /** The mouse or a finger is now here, and pushes whatever lies between here and where it was. */
+  const stroke = (cx: number, cy: number) => {
+    const [x, y] = toWorld(cx, cy), p = state.pointer;
     if (p.on) { p.speed = Math.min(1, p.speed + Math.hypot(x - p.x, y - p.y) * 0.6); p.dx += x - p.x; p.dy += y - p.y; }
     else { p.px = x; p.py = y; }
     p.x = x; p.y = y; p.on = 1;
+  };
+  // A finger does what the mouse does, also while it scrolls. Pointer events stop once the page moves and touch events
+  // thin out, but a page being scrolled moves exactly as far as the finger, so the gaps can be filled from that.
+  let touch: { x: number; y: number; top: number; seen: number } | undefined;
+  const feel = (e: TouchEvent) => {
+    const t = e.touches[0];
+    if (e.touches.length !== 1 || state.studies || still.matches || (e.target as HTMLElement).closest('input,dialog')) { touch = undefined; state.pointer.on = 0; return; }
+    if (e.type === 'touchstart') state.pointer.on = 0;
+    finger = true; touch = { x: t.clientX, y: t.clientY, top: scrollY, seen: scrollY };
+    stroke(t.clientX, t.clientY);
+  };
+  addEventListener('touchstart', feel, { passive: true }); addEventListener('touchmove', feel, { passive: true });
+  for (const type of ['touchend', 'touchcancel'] as const) addEventListener(type, () => { touch = undefined; state.pointer.on = 0; }, { passive: true });
+  const followScroll = () => { if (touch && touch.seen !== scrollY) { touch.seen = scrollY; stroke(touch.x, touch.y + touch.top - scrollY); } };
+  addEventListener('pointermove', (e) => {
+    if (state.studies) return;
+    if (e.pointerType === 'mouse') { finger = false; stroke(e.clientX, e.clientY); }
     if (state.dragging) {
       const dx = e.clientX - grip[0], dy = e.clientY - grip[1];
       // Up and down stops just short of the poles, so the globe never ends up upside down.
@@ -299,14 +314,14 @@ async function start() {
       dragged += Math.abs(dx) + Math.abs(dy); grip = [e.clientX, e.clientY];
     }
   }, { passive: true });
-  root.addEventListener('pointerleave', () => { state.pointer.on = 0; });
+  root.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') state.pointer.on = 0; });
   const stopDrag = () => { state.dragging = false; root.classList.remove('dragging'); };
   addEventListener('pointerdown', (e) => {
     dragged = 0; grip = [e.clientX, e.clientY];
     if (Math.round(state.at) !== globeAt || (e.target as HTMLElement).closest('a,button,input,label,dialog,p,h2')) return;
     state.dragging = true; root.classList.add('dragging');
   });
-  for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, (e) => { stopDrag(); if (e.pointerType !== 'mouse') state.pointer.on = 0; }); addEventListener('blur', () => { stopDrag(); state.pointer.on = 0; });
+  for (const type of ['pointerup', 'pointercancel'] as const) addEventListener(type, stopDrag); addEventListener('blur', () => { stopDrag(); state.pointer.on = 0; });
   addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('a,button,input,label,dialog') || still.matches || dragged > 6) return;
     const [x, y] = toWorld(e.clientX, e.clientY);
@@ -349,6 +364,7 @@ async function start() {
     if (fresh) loaded[fresh.id] = engine.upload(fresh, loaded[fresh.id]);
 
     if (moved) hang();
+    followScroll();
 
     // The words follow the page exactly.
     const top = scrollY, tops = from.map((y) => y - top), lastOne = chapters.length - 1;
