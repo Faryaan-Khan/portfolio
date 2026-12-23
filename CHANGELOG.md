@@ -3,7 +3,37 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.3] - 2026-12-23
+
+A deeper ocean, and fewer sounds at once.
+
+### Added
+
+- Whales. Three calls from far off, about once a minute, and only while nothing else is sounding.
+
+### Changed
+
+- The background is a slow, deep ocean with swells, far booms and small groups of bubbles.
+- The pointer's sound stops when the pointer stops. It is rice over the rice and a swirl of water over the cloth, never
+  both.
+
+## [0.2.2] - 2026-12-23
+
+An underwater sound, and a sound for each of four projects.
+
+### Added
+
+- Rain and distant thunder over the flood, a lounge chime and an airliner overhead for DodoFare, and a soft munch in the
+  maze. Showing the auction card plays that game's own number one reveal.
+- A soft swirl of water when the pointer moves.
+
+### Changed
+
+- The running stream is replaced by a much lower underwater background, so the rice and the click can be heard.
+
+## [0.2.1] - 2026-12-23
+
+A flooded Alor Setar, and a maze that plays itself.
 
 ### Added
 
@@ -15,11 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Banjir Alert Kedah is now a flooded model of Alor Setar: Masjid Zahir, Menara Alor Setar, stilt houses, paddy and
   Gunung Jerai, with rain, a rescue boat and a river that rises and falls. Each phone is a grain on a roof.
-- New sound. A slow, deep ocean sits far back, with a whale calling now and then. Rice is heard over it while the
-  grains travel, and a moving pointer brushes the rice or swirls the water. A click is a drop of water. Built largely
-  from public domain recordings.
-- Three projects have a sound of their own: rain and far thunder over the flood, a lounge chime and an airliner overhead
-  for DodoFare, and a soft munch in the maze. Showing the auction card plays that game's own number one reveal.
+- The stream, the rice and the click are built from public domain recordings. The old rice sounded like bubbles.
 - Clicking or dragging no longer highlights text.
 
 ### Fixed
@@ -74,5 +100,8 @@ First version.
 - Optional sound, support for reduced motion, and a plain page for browsers without WebGL2.
 - Automatic deployment to GitHub Pages.
 
+[0.2.3]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.3
+[0.2.2]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.2
+[0.2.1]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.1.0
