@@ -199,6 +199,11 @@ async function start() {
     const px = still.matches ? 0 : state.cam[0] * 0.25;
     return { mat: model(x, y, scale, s.tilt + state.cam[1] * -0.1 + (s.spin ? state.pitch : 0), s.turn + sway + spin + px + (s.spin ? state.turn : 0)), scale };
   };
+  /** Where the name ends on screen, in pixels. */
+  const underName = () => {
+    const { mat, scale } = place(0, 0), bottom = (mat[13] - scale * scenes[0].h) / engine.view[1];
+    return Math.min(room[0] - 8, H * (0.5 - bottom / 2) + 14);
+  };
   const slot = (i: number, time: number): Slot => {
     const { mat, scale } = place(i, time), s = scenes[i];
     return { tex: loaded[i]!, mat, kind: s.kind, size: s.grain * scale * thick, flat: s.flat };
@@ -291,8 +296,9 @@ async function start() {
     near.forEach((k, n) => {
       const p = still.matches ? '1' : smooth((0.72 - tops[k] / H) / 0.45).toFixed(3);
       if (enter[k] !== p) chapters[k].style.setProperty('--in', enter[k] = p);
-      // Words slide under a hard edge below the header. On phones the edge sits under the rice, so they never cross it.
-      const line = small.matches ? Math.max(62, room[k] - 26) : 62;
+      // Words slide under a hard edge below the header. On phones, and under the name, the edge
+      // sits below the rice, so they never cross it.
+      const line = small.matches ? Math.max(62, room[k] - 26) : k === 0 ? underName() : 62;
       const cut = pinned.matches ? Math.max(0, line - boxes[n].top) : 0;
       if (cuts[k] !== cut) { cuts[k] = cut; words[k].style.clipPath = cut ? `inset(${cut}px -24px -24px -24px)` : ''; }
     });

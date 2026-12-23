@@ -3,6 +3,15 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.4] - 2026-12-24
+
+The last polish of this design.
+
+### Fixed
+
+- The introduction no longer runs across the name on the first scroll. Its words slide away under the lower edge of the
+  rice, so both stay readable.
+
 ## [0.2.3] - 2026-12-23
 
 A deeper ocean, and fewer sounds at once.
@@ -100,6 +109,7 @@ First version.
 - Optional sound, support for reduced motion, and a plain page for browsers without WebGL2.
 - Automatic deployment to GitHub Pages.
 
+[0.2.4]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.4
 [0.2.3]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.3
 [0.2.2]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.2
 [0.2.1]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.1
