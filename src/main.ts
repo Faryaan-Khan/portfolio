@@ -1,7 +1,8 @@
 import '@fontsource-variable/anybody/standard.css';
 import '@fontsource-variable/hanken-grotesk/index.css';
 import './style.css';
-import { Engine, type Frame, type Slot, type SceneTextures } from './engine';
+import { Engine, type Dye, type Frame, type Slot, type SceneTextures } from './engine';
+import { INSET } from './cloth';
 import * as S from './scenes';
 import { apply, clamp, hex, model, smooth, type Mat } from './math';
 import { payslip } from './payroll';
@@ -18,7 +19,10 @@ const SCENES: Record<string, S.Scene> = {
   name: S.name, malaysia: S.malaysia, flood: S.flood, globe: S.globe, money: S.money, cards: S.cards, bowl: S.bowl, maze: S.mazeScene, plate: S.plate,
 };
 const scenes = chapters.map((c) => SCENES[c.dataset.scene!]);
-const grounds = chapters.map((c) => hex(getComputedStyle(c).getPropertyValue('--ground').trim()));
+const dyes: Dye[] = chapters.map((c, motif) => {
+  const css = getComputedStyle(c), v = (n: string) => hex(css.getPropertyValue(n).trim());
+  return { ground: v('--ground'), deep: v('--deep'), wax: v('--wax'), motif };
+});
 
 // One grain per thousand price records. Phones get a quarter of them, so one grain per four thousand.
 const FULL = Math.round(S.RECORDS / 1000);
@@ -28,7 +32,7 @@ const thick = Math.pow(FULL / COUNT, 0.42);
 
 const state = {
   salary: 4500, level: 0.75, flip: 0, flipTo: 0, dragging: false, turn: 0, turnTo: 0,
-  pointer: { x: 99, y: 99, on: 0, speed: 0 }, burst: { x: 0, y: 0, t: 9, k: 0 }, ripple: { x: 0, y: 0, t: 9 },
+  pointer: { x: 99, y: 99, on: 0, speed: 0, dx: 0, dy: 0 }, drip: { x: 0.5, y: 0.5, r: 0.1, t: 0 }, burst: { x: 0, y: 0, t: 9, k: 0 }, ripple: { x: 0, y: 0, t: 9 },
   cam: [0, 0] as [number, number],
 };
 
@@ -38,6 +42,9 @@ const rm = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigit
 for (const el of document.querySelectorAll('[data-count]')) el.textContent = COUNT.toLocaleString('en');
 for (const el of document.querySelectorAll('[data-per]')) el.textContent = Math.round(S.RECORDS / COUNT / 1000) === 1 ? '1,000' : '4,000';
 for (const el of document.querySelectorAll('[data-phones]')) el.textContent = light ? 'One grain is four phones.' : 'One grain is one phone.';
+
+/** One short beat that says the press was heard. */
+const pulse = (el: HTMLElement) => { if (!still.matches) el.animate([{ scale: 1 }, { scale: 1.06, offset: 0.35 }, { scale: 1 }], { duration: 320, easing: 'cubic-bezier(.3,.7,.3,1)' }); };
 
 const slider = $<HTMLInputElement>('#salary');
 let refillMoney = () => {};
@@ -52,23 +59,48 @@ const showSalary = () => {
   refillMoney();
 };
 slider.addEventListener('input', showSalary);
+slider.addEventListener('change', () => pulse($('#net')));
+// Pulled past either end, the track stretches like rubber and springs back when let go.
+let held = false;
+slider.addEventListener('pointerdown', () => { held = true; });
+addEventListener('pointermove', (e) => {
+  if (!held || still.matches) return;
+  const r = slider.parentElement!.getBoundingClientRect();
+  const over = e.clientX < r.left ? e.clientX - r.left : Math.max(0, e.clientX - r.right);
+  slider.style.transformOrigin = over < 0 ? '100% 50%' : '0% 50%';
+  slider.style.transition = 'none';
+  slider.style.transform = `scaleX(${1 + (Math.abs(over) / (Math.abs(over) + 260)) * 0.16})`;
+}, { passive: true });
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { held = false; slider.style.transition = ''; slider.style.transform = ''; });
 showSalary();
 
 for (const input of document.querySelectorAll<HTMLInputElement>('input[name="audience"]'))
-  input.addEventListener('change', () => { state.level = Number(input.value); });
+  input.addEventListener('change', () => { state.level = Number(input.value); pulse(input.nextElementSibling as HTMLElement); });
 state.level = Number($<HTMLInputElement>('input[name="audience"]:checked').value);
 
 const flip = $<HTMLButtonElement>('#flip');
 flip.addEventListener('click', () => {
   state.flipTo = 1 - state.flipTo;
   flip.textContent = state.flipTo ? 'Hide the card' : 'Show the card';
+  pulse(flip);
 });
 
 // Case studies
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
   const d = $<HTMLDialogElement>(`#${b.dataset.open}`);
-  b.addEventListener('click', () => { d.showModal(); d.scrollTop = 0; });
-  d.addEventListener('click', (e) => { if (e.target === d || (e.target as HTMLElement).closest('[data-close]')) d.close(); });
+  // The button itself grows into the case study, and shrinks back into place.
+  const grow = (back: boolean) => {
+    const r = b.getBoundingClientRect(), w = d.offsetWidth, x = innerWidth - w, h = innerHeight;
+    // The panel starts right of the button on wide screens, so it leaves from the nearest point of its own edge.
+    const left = clamp(r.left - x, 0, w - 60), right = Math.max(0, w - left - r.width);
+    const from = `inset(${clamp(r.top, 0, h - 48)}px ${right}px ${clamp(h - r.bottom, 0, h - 48)}px ${left}px round 10px)`;
+    const frames = [{ clipPath: from }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }];
+    return d.animate(back ? frames.reverse() : frames, { duration: still.matches ? 0 : back ? 240 : 380, easing: 'cubic-bezier(.2,.85,.2,1)', fill: back ? 'forwards' : 'none' });
+  };
+  const close = () => { if (d.dataset.closing) return; d.dataset.closing = '1'; const a = grow(true); a.onfinish = () => { d.close(); a.cancel(); delete d.dataset.closing; }; };
+  b.addEventListener('click', () => { d.showModal(); d.scrollTop = 0; grow(false); });
+  d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  d.addEventListener('click', (e) => { if (e.target === d || (e.target as HTMLElement).closest('[data-close]')) close(); });
 }
 
 const sound = createSound();
@@ -76,7 +108,8 @@ const soundButton = $<HTMLButtonElement>('#sound');
 soundButton.addEventListener('click', async () => {
   const on = await sound.toggle();
   soundButton.setAttribute('aria-pressed', String(on));
-  soundButton.textContent = on ? 'Sound on' : 'Sound off';
+  soundButton.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on');
+  pulse(soundButton);
 });
 
 /* ---------- The rice ---------- */
@@ -162,6 +195,7 @@ async function start() {
     if (e.pointerType !== 'mouse') return;
     const [x, y] = toWorld(e.clientX, e.clientY), p = state.pointer;
     p.speed = Math.min(1, p.speed + Math.hypot(x - p.x, y - p.y) * 0.6);
+    if (p.on) { p.dx += x - p.x; p.dy += y - p.y; }
     p.x = x; p.y = y; p.on = 1;
     if (state.dragging) state.turnTo += e.movementX * 0.006;
   }, { passive: true });
@@ -208,11 +242,11 @@ async function start() {
 
     chapters.forEach((c, k) => {
       if (k < i - 1 || k > i + 1) return;
-      const p = still.matches ? 1 : smooth(1 - tops[k] / (H * 0.85));
+      const p = still.matches ? 1 : smooth(1 - tops[k] / (H * 0.6));
       c.style.setProperty('--in', p.toFixed(3));
-      // Words leave before they reach the header.
-      const gone = k === i && pinned.matches && !still.matches ? smooth((edge - 0.08) / 0.26) : 0;
-      words[k].style.opacity = String(1 - gone); words[k].style.visibility = gone === 1 ? 'hidden' : '';
+      // Words slide under a hard edge below the header.
+      const cut = Math.max(0, 62 - words[k].getBoundingClientRect().top);
+      words[k].style.clipPath = cut && pinned.matches ? `inset(${cut}px -24px -24px -24px)` : '';
     });
     root.style.setProperty('--nav-ink', getComputedStyle(chapters[tops[j] < 40 && j !== i ? j : i]).color);
 
@@ -228,8 +262,20 @@ async function start() {
     state.burst.t += dt; state.ripple.t += dt;
 
     const a = slot(i, time), b = j === i ? a : slot(j, time);
+    // What stirs the cloth: the pointer, a click, scrolling, and a slow drip of dye somewhere on screen.
+    const tall = engine.view[1] * 2, D = state.drip;
+    const on = (x: number, y: number) => [x / engine.view[0] * 0.5 * INSET + 0.5, (y / tall) * INSET + 0.5];
+    const hand = P.on && dt > 0 ? [P.dx, P.dy].map((d) => Math.max(-1.6, Math.min(1.6, d / tall / dt * 0.5))) : [0, 0];
+    P.dx = P.dy = 0;
+    if ((D.t -= dt) < 0) state.drip = { x: Math.random(), y: Math.random(), r: 0.05 + Math.random() * 0.09, t: 2.2 };
+    const touch = {
+      hand: [...on(P.x, P.y), ...hand], drop: [...on(state.burst.x, state.burst.y), state.burst.t, state.burst.t < 2 ? 9 : 0],
+      drip: [D.x, D.y, D.r, D.t > 1.4 ? 0.9 : 0], stir: 0.1 + energy * 0.35,
+    };
+    const near = words[edge > 0.5 ? j : i].getBoundingClientRect();
+    const calm = [(near.left + near.width / 2) / W, 1 - (near.top + near.height / 2) / H, near.width / 2 / W, near.height / 2 / H];
     const frame: Frame = {
-      a, b, dt, time, edge, groundA: grounds[i], groundB: grounds[j],
+      a, b, dt, time, edge, dyeA: dyes[i], dyeB: dyes[j], touch, calm, dpr, scroll: scrollY * 0.22,
       pointer: [P.x, P.y, 0.62, P.on * (18 + P.speed * 75)],
       burst: [state.burst.x, state.burst.y, state.burst.t, state.burst.t < 3 ? state.burst.k : 0],
       ripple: [state.ripple.x, state.ripple.y, state.ripple.t, state.ripple.t < 5 ? 1 : 0],

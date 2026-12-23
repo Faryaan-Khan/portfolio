@@ -162,27 +162,3 @@ void main(){ vec3 s,u,w; vec2 r = grain(s,u,w); q = Q[gl_VertexID];
   gl_Position = uVP*vec4(gPos.xyz + s*q.x*r.x + u*q.y*r.y,1.); }`;
 export const SHADOW_FS = `#version 300 es
 precision mediump float; in vec2 q; void main(){ if (dot(q,q) > 1.) discard; }`;
-
-// The coloured tabletop, with a liquid edge where one chapter meets the next.
-export const GROUND_FS = `#version 300 es
-precision highp float; precision highp sampler2DShadow;
-uniform vec2 uRes; uniform vec3 uGroundA, uGroundB, uCam; uniform vec2 uView; // half-size of the view at z=0
-uniform float uEdge, uTime, uTexel, uMotion; uniform mat4 uLightVP; uniform sampler2DShadow uShadow; uniform float uCamZ;
-out vec4 o;
-void main(){
-  vec2 uv = gl_FragCoord.xy/uRes;
-  float x = uv.x*uRes.x/uRes.y;
-  float open = smoothstep(0.,.12,uEdge)*smoothstep(1.,.88,uEdge)*uMotion;
-  float e = uEdge + open*(.016*sin(x*5.+uTime*.9)+.010*sin(x*11.-uTime*1.4)+.006*sin(x*23.+uTime*2.));
-  float k = smoothstep(-.5,.5,(e-uv.y)*uRes.y);
-  vec3 g = mix(uGroundA,uGroundB,k); g *= g;
-  vec3 dir = vec3((uv*2.-1.)*uView, -uCamZ);
-  vec3 p = vec3(uCam.xy,uCamZ) + dir*((uCamZ+.62)/uCamZ);
-  vec3 s = (uLightVP*vec4(p,1.)).xyz*.5+.5;
-  float sh = 0., R = uTexel*7.;
-  for (int i=0;i<12;i++){ float a = float(i)*2.39996, r = sqrt((float(i)+.5)/12.)*R; sh += texture(uShadow, vec3(s.xy+vec2(cos(a),sin(a))*r, s.z-.004)); }
-  sh /= 12.;
-  if (s.x<0.||s.x>1.||s.y<0.||s.y>1.) sh = 1.;
-  g *= mix(.56,1.,sh)*(1.02-.16*distance(uv,vec2(.35,.75)));
-  o = vec4(sqrt(g),1.);
-}`;

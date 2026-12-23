@@ -2,9 +2,9 @@
 
 # Faryaan Khan, portfolio
 
-**One simulation of 132,192 grains of rice that rebuilds itself into each of my projects as you scroll.**
+**One simulation of 132,192 grains of rice that rebuilds itself into each of my projects as you scroll, on a batik cloth of flowing dye.**
 
-[![Live site](https://img.shields.io/badge/live-site-f2411f?style=flat-square)](https://faryaan-khan.github.io/portfolio/)
+[![Live site](https://img.shields.io/badge/live-site-1f4c7c?style=flat-square)](https://faryaan-khan.github.io/portfolio/)
 [![Deploy](https://img.shields.io/github/actions/workflow/status/Faryaan-Khan/portfolio/deploy.yml?branch=main&label=deploy&style=flat-square)](https://github.com/Faryaan-Khan/portfolio/actions/workflows/deploy.yml)
 [![Release](https://img.shields.io/github/v/release/Faryaan-Khan/portfolio?style=flat-square)](https://github.com/Faryaan-Khan/portfolio/releases)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat-square)](LICENSE)
@@ -21,8 +21,8 @@ project and become the next.
 
 | | |
 | --- | --- |
-| ![Peninsular Malaysia in rice, taller where the basket costs more](docs/screenshots/v0.1.0/nasi-lemak-index.jpg) | ![Rice pouring from the DodoFare globe into the OfferLens heaps](docs/screenshots/v0.1.0/transition.jpg) |
-| ![Phones on flood water](docs/screenshots/v0.1.0/banjir-alert.jpg) | ![A steaming bowl for Hawker Ordering](docs/screenshots/v0.1.0/hawker-ordering.jpg) |
+| ![Peninsular Malaysia in rice, taller where the basket costs more](docs/screenshots/v0.2.0/nasi-lemak-index.jpg) | ![Rice pouring from the DodoFare globe into the OfferLens heaps](docs/screenshots/v0.2.0/transition.jpg) |
+| ![Phones on flood water](docs/screenshots/v0.2.0/banjir-alert.jpg) | ![A steaming bowl for Hawker Ordering](docs/screenshots/v0.2.0/hawker-ordering.jpg) |
 
 ## What the rice shows
 
@@ -38,7 +38,8 @@ project and become the next.
 
 ## How it works
 
-There is no 3D library. [`src/engine.ts`](src/engine.ts) and [`src/shaders.ts`](src/shaders.ts) hold a small WebGL2 engine.
+There is no 3D library. [`src/engine.ts`](src/engine.ts), [`src/shaders.ts`](src/shaders.ts) and
+[`src/cloth.ts`](src/cloth.ts) hold a small WebGL2 engine.
 
 1. **Simulation.** Positions and velocities live in two floating-point textures. A fragment shader advances every grain
    each frame: a spring towards its target, drag, a swirling flow field, the pointer and click shockwaves.
@@ -47,7 +48,9 @@ There is no 3D library. [`src/engine.ts`](src/engine.ts) and [`src/shaders.ts`](
 3. **Transitions.** The line between two chapters' colours is also what moves the rice. A grain switches to its
    next target when the line passes it.
 4. **Drawing.** Each grain is two triangles, shaded in the fragment shader as a rounded grain. A shadow map lets grains
-   shade each other and the table.
+   shade each other and the cloth.
+5. **Cloth.** A second, smaller fluid simulation carries the dye and the wax pattern. Each chapter's motif is a distance
+   function in the shader, so the lines stay sharp however far the dye pulls them.
 
 Phones simulate a quarter of the grains, and slower machines get a lower resolution automatically. With reduced motion
 switched on, scenes change without movement. Without WebGL2 the page is plain, readable HTML.

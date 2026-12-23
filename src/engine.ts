@@ -1,4 +1,5 @@
-import { FULLSCREEN, SIM, GRAIN_VS, GRAIN_FS, SHADOW_VS, SHADOW_FS, GROUND_FS } from './shaders';
+import { FULLSCREEN, SIM, GRAIN_VS, GRAIN_FS, SHADOW_VS, SHADOW_FS } from './shaders';
+import { Cloth, CLOTH_FS, CLOTH_VS, type Touch } from './cloth';
 import { lightView, mul, perspective, translate, type Mat } from './math';
 
 export const WIDTH = 512;
@@ -9,25 +10,29 @@ const LIGHT = ((v) => v.map((n) => n / Math.hypot(...v)))([-0.55, 0.75, 0.8]);
 export interface Points { pos: Float32Array; col: Uint8Array }
 export interface Slot { tex: SceneTextures; mat: Mat; kind: number; size: number; flat: number }
 export interface SceneTextures { pos: WebGLTexture; col: WebGLTexture }
+/** One chapter's cloth: its colour, the darker pools in it, the wax lines, and which motif they draw. */
+export interface Dye { ground: number[]; deep: number[]; wax: number[]; motif: number }
 export interface Frame {
   a: Slot; b: Slot; dt: number; time: number;
   /** 0 to 1: how far up the screen the next chapter's colour has risen. */
   edge: number;
-  groundA: number[]; groundB: number[];
+  dyeA: Dye; dyeB: Dye; touch: Touch;
+  /** The words on screen: centre and half-size as fractions. The pattern steps back behind them. */
+  calm: number[]; scroll: number; dpr: number;
   pointer: number[]; burst: number[]; ripple: number[]; cam: [number, number];
   level: number; flip: number; lit: number[]; still: boolean;
   /** Advance the simulation without drawing it. */
   simOnly?: boolean;
 }
 
-type Program = { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null };
+export type Program = { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null };
 
 export class Engine {
   readonly gl: WebGL2RenderingContext;
   readonly rows: number;
   vp: Mat = new Float32Array(16);
   view: [number, number] = [1, 1];
-  private sim: Program; private grain: Program; private shadow: Program; private ground: Program;
+  private sim: Program; private grain: Program; private shadow: Program; private ground: Program; private cloth: Cloth;
   private state: { fbo: WebGLFramebuffer; pos: WebGLTexture; vel: WebGLTexture }[] = [];
   private flipState = 0;
   private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
@@ -43,7 +48,8 @@ export class Engine {
     this.sim = this.program(FULLSCREEN, SIM);
     this.grain = this.program(GRAIN_VS, GRAIN_FS);
     this.shadow = this.program(SHADOW_VS, SHADOW_FS);
-    this.ground = this.program(FULLSCREEN, GROUND_FS);
+    this.ground = this.program(CLOTH_VS, CLOTH_FS);
+    this.cloth = new Cloth(gl, (vs, fs) => this.program(vs, fs));
     gl.bindVertexArray(gl.createVertexArray());
 
     // Grains start above the screen, so the page opens with rice falling into place.
@@ -101,12 +107,14 @@ export class Engine {
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     const half = Math.tan(FOV / 2) * CAMERA_Z;
     this.view = [half * (w / h), half];
+    this.cloth.resize(w / h);
   }
 
   frame(f: Frame) {
     const gl = this.gl;
     const steps = f.still ? 1 : f.dt > 0.02 ? 2 : 1;
     for (let i = 0; i < steps; i++) this.step(f, f.dt / steps);
+    if (!f.still) this.cloth.step(f.dt, f.time, f.touch);
 
     if (f.simOnly) return;
 
@@ -135,9 +143,13 @@ export class Engine {
     gl.disable(gl.DEPTH_TEST);
     const g = this.ground;
     gl.useProgram(g.p);
-    this.bind(g, 'uShadow', 2, this.shadowTex);
+    this.bind(g, 'uShadow', 2, this.shadowTex); this.bind(g, 'uCloth', 0, this.cloth.texture);
     gl.uniform2f(g.u('uRes'), w, h); gl.uniform2fv(g.u('uView'), this.view);
-    gl.uniform3fv(g.u('uGroundA'), f.groundA); gl.uniform3fv(g.u('uGroundB'), f.groundB);
+    for (const [k, d] of [['A', f.dyeA], ['B', f.dyeB]] as const) {
+      gl.uniform3fv(g.u(`uGround${k}`), d.ground); gl.uniform3fv(g.u(`uDeep${k}`), d.deep); gl.uniform3fv(g.u(`uWax${k}`), d.wax);
+      gl.uniform1i(g.u(`uMotif${k}`), d.motif);
+    }
+    gl.uniform4fv(g.u('uCalm'), f.calm); gl.uniform1f(g.u('uUnit'), 1 / (f.dpr * 104)); gl.uniform1f(g.u('uScroll'), f.scroll / 104);
     gl.uniform3f(g.u('uCam'), f.cam[0], f.cam[1], 0); gl.uniform1f(g.u('uCamZ'), CAMERA_Z);
     gl.uniform1f(g.u('uEdge'), f.edge); gl.uniform1f(g.u('uTime'), f.time); gl.uniform1f(g.u('uMotion'), f.still ? 0 : 1);
     gl.uniform1f(g.u('uTexel'), 2.2 / 1024); gl.uniformMatrix4fv(g.u('uLightVP'), false, light);
@@ -155,7 +167,7 @@ export class Engine {
     gl.uniformMatrix4fv(p.u('uLightVP'), false, light);
     gl.uniform1f(p.u('uTexel'), 1.1 / this.shadowSize); gl.uniform3fv(p.u('uLight'), LIGHT);
     const k = f.edge;
-    gl.uniform3fv(p.u('uBounce'), f.groundA.map((c, i) => (c * (1 - k) + f.groundB[i] * k) ** 2));
+    gl.uniform3fv(p.u('uBounce'), f.dyeA.ground.map((c, i) => (c * (1 - k) + f.dyeB.ground[i] * k) ** 2));
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   }
