@@ -47,8 +47,9 @@ There is no 3D library. [`src/engine.ts`](src/engine.ts), [`src/shaders.ts`](src
    Most are built in a worker, so scrolling never waits for them.
 3. **Transitions.** The line between two chapters' colours is also what moves the rice. A grain switches to its
    next target when the line passes it.
-4. **Drawing.** Each grain is two triangles, shaded in the fragment shader as a rounded grain. A shadow map lets grains
-   shade each other and the cloth.
+4. **Drawing.** What a grain's corners share, such as its direction, colour and light, is worked out once per grain in a
+   small texture pass. All grains are then drawn in one call as two triangles each, shaded as a rounded grain. A shadow
+   map lets grains shade each other and the cloth.
 5. **Cloth.** A second, smaller fluid simulation carries the dye and the wax pattern. Each chapter's motif is a distance
    function in the shader, so the lines stay sharp however far the dye pulls them.
 
