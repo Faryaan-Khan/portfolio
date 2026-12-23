@@ -3,25 +3,38 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## 0.2.0 - release pending
+## [0.2.0] - 2026-12-23
 
-New colours, and a background that moves.
+New colours, a background that moves, and a smoother page.
 
 ### Added
 
 - A batik cloth behind the rice. A fluid simulation carries its dye and wax lines, so it drifts by itself, bends away
   from the pointer, and ripples when you click or scroll. Each chapter has its own motif.
-- Dye that climbs unevenly up the cloth where one chapter meets the next.
+- Dye that soaks from one chapter's colour into the next: a thin wash runs ahead, the dye gathers at its rim, and the
+  old wax lines hold out before the new pattern is drawn.
 - Case studies grow out of the button that opens them, and shrink back into it.
 - A salary slider that stretches when pulled past its ends, and a short pulse on controls when they respond.
 
 ### Changed
 
 - New colours, taken from dyed cloth, in place of the flat bright ones.
-- One main button per project, with the other choices as links. Targets are larger.
-- The flood audience choice is one track with three stops instead of three boxes.
+- New sound: a calm stream, with soft rice only while the grains travel. It no longer follows the pointer.
+- Buttons look stamped onto the cloth, and dye soaks in from where the pointer arrives. One main button per project.
+- The rice and the dye follow scrolling with a short glide, so a mouse wheel no longer moves them in steps.
+- The flood audience choice is one track with three stops, and phones change colour one by one.
 - Headings are revealed by a mask, and words slide under the header instead of fading.
-- The pattern steps back behind text so that it stays readable.
+
+### Fixed
+
+- Lag. Scenes are built in a worker, grains are drawn in one call with cheaper shadows, hidden cloth is skipped, and the
+  page is measured only when its layout changes.
+- The pointer pushed rice beside itself near the edges of the screen, and kept a hole open while it was still.
+- A fast pointer left ribs in the rice.
+- Letting go of the globe set off a click ripple, and dragging elsewhere turned the globe out of sight.
+- On phones, text slid over the rice while leaving the screen.
+- The calm area of the pattern jumped halfway between two chapters.
+- Rice and cloth reacted to the pointer behind an open case study, and Escape closed it without its animation.
 
 ## [0.1.0] - 2026-12-23
 
@@ -38,4 +51,5 @@ First version.
 - Optional sound, support for reduced motion, and a plain page for browsers without WebGL2.
 - Automatic deployment to GitHub Pages.
 
+[0.2.0]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Faryaan-Khan/portfolio/releases/tag/v0.1.0

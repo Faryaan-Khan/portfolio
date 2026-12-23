@@ -44,7 +44,7 @@ There is no 3D library. [`src/engine.ts`](src/engine.ts), [`src/shaders.ts`](src
 1. **Simulation.** Positions and velocities live in two floating-point textures. A fragment shader advances every grain
    each frame: a spring towards its target, drag, a swirling flow field, the pointer and click shockwaves.
 2. **Scenes.** [`src/scenes.ts`](src/scenes.ts) turns data and drawings into one target position and colour per grain.
-   Scenes are built in idle time after the first one is on screen.
+   Most are built in a worker, so scrolling never waits for them.
 3. **Transitions.** The line between two chapters' colours is also what moves the rice. A grain switches to its
    next target when the line passes it.
 4. **Drawing.** Each grain is two triangles, shaded in the fragment shader as a rounded grain. A shadow map lets grains

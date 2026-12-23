@@ -258,7 +258,7 @@ async function start() {
 
   const enter: string[] = [], cuts: number[] = [];
   const tick = (now: number, force?: number, simOnly = false) => {
-    const raw = (now - last) / 1000; last = now;
+    const raw = Math.max(0, now - last) / 1000; last = now;
     const dt = force ?? Math.min(raw, 1 / 30);
     // Browsers all but stop a covered or background window. Such a gap says nothing about the machine's speed.
     const paused = !force && raw > 0.25;
@@ -334,7 +334,7 @@ async function start() {
       cam: state.cam, level: state.level, flip: smooth(state.flip), lit: [1, 0.3, 0.1], still: still.matches, simOnly,
     };
     // After a gap, let the rice catch up before it is shown.
-    if (paused) for (let k = 0; k < 40; k++) engine.frame({ ...frame, simOnly: true, touch: { ...touch, hand: [0, 0, 0, 0], stir: 0.1 } });
+    if (paused) for (let k = 0; k < 40; k++) engine.frame({ ...frame, time: time += 1 / 30, simOnly: true, riceOnly: true });
     engine.frame(frame);
     P.px = P.x; P.py = P.y;
     drawLabels(edge > 0.5 ? j : i, edge > 0.5 ? b.mat : a.mat, edge > 0.5 ? clamp((edge - 0.86) * 7) : clamp(1 - edge * 7));

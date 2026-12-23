@@ -23,6 +23,8 @@ export interface Frame {
   level: number; flip: number; lit: number[]; still: boolean;
   /** Advance the simulation without drawing it. */
   simOnly?: boolean;
+  /** Leave the cloth as it is: used when the rice has to catch up. */
+  riceOnly?: boolean;
 }
 
 export type Program = { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null };
@@ -50,6 +52,10 @@ export class Engine {
     this.shadow = this.program(SHADOW_VS, SHADOW_FS);
     this.cloth = new Cloth(gl, (vs, fs) => this.program(vs, fs));
     gl.bindVertexArray(gl.createVertexArray());
+    const corners = new Uint32Array(count * 6);
+    for (let i = 0; i < count; i++) corners.set([0, 1, 2, 2, 1, 3].map((k) => i * 4 + k), i * 6);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, corners, gl.STATIC_DRAW);
 
     // Grains start above the screen, so the page opens with rice falling into place.
     const start = new Float32Array(WIDTH * this.rows * 4);
@@ -113,7 +119,7 @@ export class Engine {
     const gl = this.gl;
     const steps = f.still ? 1 : f.dt > 0.024 ? 2 : 1;
     for (let i = 0; i < steps; i++) this.step(f, f.dt / steps);
-    if (!f.still) this.cloth.step(f.dt, f.time, f.touch);
+    if (!f.still && !f.riceOnly) this.cloth.step(f.dt, f.time, f.touch);
 
     if (f.simOnly) return;
 
@@ -135,7 +141,7 @@ export class Engine {
     grains(this.shadow, light, LIGHT, 1);
     // Half the grains, a little larger, cast the same shadow for half the work.
     gl.uniform2f(this.shadow.u('uSize'), f.a.size * 1.22, f.b.size * 1.22);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count >> 1);
+    gl.drawElements(gl.TRIANGLES, (this.count >> 1) * 6, gl.UNSIGNED_INT, 0);
 
     const [w, h] = [this.canvas.width, this.canvas.height];
     this.cloth.castShadow(f, w, h, this.view, CAMERA_Z, light, this.shadowTex);
@@ -155,7 +161,7 @@ export class Engine {
     gl.uniform1f(p.u('uTexel'), 1.1 / this.shadowSize); gl.uniform3fv(p.u('uLight'), LIGHT);
     const k = f.edge;
     gl.uniform3fv(p.u('uBounce'), f.dyeA.ground.map((c, i) => (c * (1 - k) + f.dyeB.ground[i] * k) ** 2));
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+    gl.drawElements(gl.TRIANGLES, this.count * 6, gl.UNSIGNED_INT, 0);
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     this.cloth.draw(f, w, h);
   }
