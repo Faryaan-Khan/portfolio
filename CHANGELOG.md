@@ -15,7 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Banjir Alert Kedah is now a flooded model of Alor Setar: Masjid Zahir, Menara Alor Setar, stilt houses, paddy and
   Gunung Jerai, with rain, a rescue boat and a river that rises and falls. Each phone is a grain on a roof.
-- The stream, the rice and the click are now built from public domain recordings. The old rice sounded like bubbles.
+- New sound. A slow, deep underwater background sits far back, rice is heard over it while the grains travel, and the
+  water swirls softly when the pointer moves. A click is a drop of water. Built largely from public domain recordings.
+- Three projects have a sound of their own: rain and far thunder over the flood, a lounge chime and an airliner overhead
+  for DodoFare, and a soft munch in the maze. Showing the auction card plays that game's own number one reveal.
 - Clicking or dragging no longer highlights text.
 
 ### Fixed

@@ -1,17 +1,28 @@
+import cardUrl from './sounds/card.m4a';
+import chimeUrl from './sounds/chime.m4a';
+import deepUrl from './sounds/deep.m4a';
 import dropUrl from './sounds/drop.m4a';
+import flipUrl from './sounds/flip.m4a';
+import jetUrl from './sounds/jet.m4a';
+import rainUrl from './sounds/rain.m4a';
 import riceUrl from './sounds/rice.m4a';
-import streamUrl from './sounds/stream.m4a';
+import swirlUrl from './sounds/swirl.m4a';
+import thunderUrl from './sounds/thunder.m4a';
 
 /**
- * Two recorded layers. A calm stream runs underneath and never jumps; soft rice is heard only while grains move.
- * Everything rises and falls slowly, so nothing follows the pointer directly.
+ * A slow, deep underwater bed that stays far in the background, with rice on top while grains travel and a soft swirl
+ * when the pointer stirs the water. Three projects add something of their own while they are on screen.
  */
 const EXTRA = 0.25; // each loop file repeats this many seconds of itself at both ends, so its seam falls inside the file
 
+/** What the page is doing, each from 0 to 1. The last two say how close that project is. */
+export interface Scene { grains: number; stir: number; flood: number; globe: number }
+
 export function createSound() {
-  let ctx: AudioContext | undefined, master!: GainNode, room!: ConvolverNode;
-  let rice: GainNode | undefined, water: GainNode | undefined, drop: AudioBuffer | undefined;
-  let on = false, moving = 0, stop = 0;
+  let ctx: AudioContext | undefined, master!: GainNode, room!: ConvolverNode, soft!: BiquadFilterNode;
+  const loops: Record<string, GainNode | undefined> = {}, shots: Record<string, AudioBuffer | undefined> = {};
+  let on = false, moving = 0, stirred = 0, stop = 0, storm = 0, flight = 0, chimed = false, bite = false;
+  let playing: { name: string; gain: GainNode; source: AudioBufferSourceNode }[] = [];
 
   const build = () => {
     const c = ctx = new AudioContext(), rate = c.sampleRate; // a convolver needs the context's own rate
@@ -23,40 +34,75 @@ export function createSound() {
       for (let i = 0; i < d.length; i++) { y += ((Math.random() * 2 - 1) - y) * (8400 / rate); d[i] = y * Math.exp(-i / (rate * 0.34)); }
     }
     const wet = c.createGain(); wet.gain.value = 0.15; room.connect(wet).connect(master);
+    soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 1500; soft.connect(master); soft.connect(room);
     const load = async (url: string) => c.decodeAudioData(await (await fetch(url)).arrayBuffer());
-    const loop = async (url: string, seconds: number) => {
-      const s = c.createBufferSource(), g = c.createGain();
-      s.buffer = await load(url); s.loop = true; s.loopStart = EXTRA; s.loopEnd = EXTRA + seconds; g.gain.value = 0;
-      s.connect(g); g.connect(master); g.connect(room); s.start(0, EXTRA);
-      return g;
-    };
     const missing = (e: unknown) => console.warn('A sound did not load:', e);
-    loop(streamUrl, 20).then((g) => { water = g; }).catch(missing);
-    loop(riceUrl, 8).then((g) => { rice = g; }).catch(missing);
-    load(dropUrl).then((b) => { drop = b; }).catch(missing);
+    const loop = (name: string, url: string, seconds: number, dry = false) => load(url).then((buffer) => {
+      const s = c.createBufferSource(), g = c.createGain();
+      s.buffer = buffer; s.loop = true; s.loopStart = EXTRA; s.loopEnd = EXTRA + seconds; g.gain.value = 0;
+      s.connect(g); g.connect(master); if (!dry) g.connect(room); s.start(0, EXTRA);
+      loops[name] = g;
+    }).catch(missing);
+    loop('deep', deepUrl, 40, true); loop('rice', riceUrl, 8); loop('swirl', swirlUrl, 12); loop('rain', rainUrl, 12, true);
+    for (const [name, url] of Object.entries({ drop: dropUrl, card: cardUrl, flip: flipUrl, thunder: thunderUrl, jet: jetUrl, chime: chimeUrl }))
+      load(url).then((b) => { shots[name] = b; }).catch(missing);
   };
   document.addEventListener('visibilitychange', () => { if (on && ctx) document.hidden ? ctx.suspend() : ctx.resume(); });
+
+  const shot = (name: string, volume: number, rate = 1, wet = false) => {
+    const buffer = shots[name];
+    if (!on || !ctx || !buffer) return;
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = buffer; source.playbackRate.value = rate; gain.gain.value = volume;
+    source.connect(gain); gain.connect(master); if (wet) gain.connect(room); source.start();
+    const one = { name, gain, source }; playing.push(one);
+    source.onended = () => { playing = playing.filter((p) => p !== one); };
+  };
+  /** Fades out what is still ringing, for a project that has left the screen. */
+  const hush = (...names: string[]) => {
+    for (const p of playing) if (names.includes(p.name)) { p.gain.gain.setTargetAtTime(0, ctx!.currentTime, 0.5); p.source.stop(ctx!.currentTime + 2.5); }
+    playing = playing.filter((p) => !names.includes(p.name));
+  };
+  const blip = (from: number, to: number, seconds: number, volume: number, after = 0) => {
+    const t = ctx!.currentTime + after, o = ctx!.createOscillator(), g = ctx!.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + seconds);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(volume, t + 0.012); g.gain.setTargetAtTime(0, t + seconds * 0.6, seconds * 0.18);
+    o.connect(g).connect(soft); o.start(t); o.stop(t + seconds * 2);
+  };
 
   return {
     toggle() {
       on = !on; clearTimeout(stop);
-      if (on) { if (!ctx) build(); ctx!.resume(); }
+      if (on) { if (!ctx) build(); ctx!.resume(); chimed = false; }
       master.gain.setTargetAtTime(on ? 0.8 : 0, ctx!.currentTime, on ? 0.5 : 0.12);
       if (!on) stop = window.setTimeout(() => ctx!.suspend(), 900);
       return on;
     },
     /** A click lands in the water. */
-    drop() {
-      if (!on || !ctx || !drop) return;
-      const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = drop; s.playbackRate.value = 0.75 + Math.random() * 0.35; g.gain.value = 0.3;
-      s.connect(g); g.connect(master); g.connect(room); s.start();
+    drop() { shot('drop', 0.3, 0.75 + Math.random() * 0.35, true); },
+    /** The card turns. Its face gets the auction game's own reveal for a number one card. */
+    card(shown: boolean) { hush('card'); shot('flip', 0.12); if (shown) shot('card', 0.38); },
+    /** The player eats a dot: one half of the munch, then the other. A big dot gets a small rising run. */
+    bite(near: number, big: boolean) {
+      if (!on || !ctx || near < 0.05) return;
+      bite = !bite;
+      if (big) [294, 370, 440, 587].forEach((f, i) => blip(f, f * 1.03, 0.12, 0.05 * near, i * 0.08));
+      else bite ? blip(210, 430, 0.085, 0.055 * near) : blip(430, 210, 0.085, 0.055 * near);
     },
-    /** `grains`: how much rice is travelling. `cloth`: how much the dye is stirred. Both 0 to 1. */
-    level(grains: number, cloth: number, dt: number) {
+    level(s: Scene, dt: number) {
       if (!on || !ctx) return;
-      moving += (grains - moving) * (1 - Math.exp(-dt / (grains > moving ? 0.35 : 0.9)));
-      rice?.gain.setTargetAtTime(moving * 0.65, ctx.currentTime, 0.25);
-      water?.gain.setTargetAtTime(0.8 + cloth * 0.2, ctx.currentTime, 0.9);
+      const now = ctx.currentTime, to = (name: string, volume: number, ease: number) => loops[name]?.gain.setTargetAtTime(volume, now, ease);
+      const follow = (x: number, goal: number, up: number, down: number) => x + (goal - x) * (1 - Math.exp(-dt / (goal > x ? up : down)));
+      moving = follow(moving, s.grains, 0.3, 0.9);
+      stirred = follow(stirred, s.stir, 0.35, 1.3); // slow both ways, so it swells like water and never tracks the hand
+      to('deep', 0.5 - s.flood * 0.18, 1.2); to('rice', moving * 0.58, 0.2); to('swirl', stirred * 0.5, 0.3); to('rain', s.flood * 0.48, 0.6);
+
+      if (s.flood > 0.6) { if ((storm -= dt) < 0 && shots.thunder) { shot('thunder', 0.22 + Math.random() * 0.1, 0.85 + Math.random() * 0.25); storm = 13 + Math.random() * 10; } }
+      else { storm = Math.max(storm, 2.5); if (s.flood < 0.2) hush('thunder'); }
+      if (s.globe > 0.6) {
+        if (!chimed && shots.chime) { chimed = true; shot('chime', 0.22); flight = 3.5; }
+        if ((flight -= dt) < 0 && shots.jet) { shot('jet', 0.24, 0.9 + Math.random() * 0.2); flight = 19 + Math.random() * 8; }
+      } else if (s.globe < 0.2) { chimed = false; hush('chime', 'jet'); }
     },
   };
 }

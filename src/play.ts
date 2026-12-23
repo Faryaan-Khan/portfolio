@@ -91,3 +91,13 @@ export function move(time: number, moving = true) {
   movers.beat = beat;
   return movers;
 }
+
+let heard = -1;
+/** 1 when the player has just eaten a dot, 2 for a big one, otherwise 0. */
+export function bitten(): 0 | 1 | 2 {
+  const beat = Math.floor(movers.beat);
+  if (beat === heard) return 0;
+  heard = beat;
+  const [x, y] = play().paths[4][beat];
+  return play().eaten.get(at(x, y)) === beat ? (data.board[y][x] === '2' ? 2 : 1) : 0;
+}

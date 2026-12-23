@@ -73,8 +73,9 @@ Every pull request is type-checked and built. Pushing to `main` deploys to GitHu
 
 Coastlines are from [Natural Earth](https://www.naturalearthdata.com). Price data is from
 [PriceCatcher](https://data.gov.my), KPDN and DOSM, CC BY 4.0. The typefaces are Anybody and Hanken Grotesk, under the
-SIL Open Font License. The stream, rice and water drop were rendered with
-[Earshot](https://github.com/Leonxlnx/earshot) from public domain recordings.
+SIL Open Font License. The water, rice, rain, thunder
+and aircraft sounds were rendered with [Earshot](https://github.com/Leonxlnx/earshot) from public domain recordings. The
+card reveal comes from [Anime Auction Draft](https://github.com/Faryaan-Khan/anime-encheres).
 
 ## Licence
 

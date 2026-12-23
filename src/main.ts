@@ -7,7 +7,7 @@ import * as S from './scenes';
 import { apply, clamp, hex, model, smooth, type Mat } from './math';
 import { payslip } from './payroll';
 import { createSound } from './sound';
-import { move } from './play';
+import { bitten, move } from './play';
 
 const $ = <T extends HTMLElement>(q: string, root: ParentNode = document) => root.querySelector<T>(q)!;
 const root = document.documentElement;
@@ -81,11 +81,13 @@ for (const input of document.querySelectorAll<HTMLInputElement>('input[name="aud
   input.addEventListener('change', () => { state.levelTo = Number(input.value); pulse(input.nextElementSibling as HTMLElement); });
 state.level = state.levelTo = Number($<HTMLInputElement>('input[name="audience"]:checked').value);
 
+const sound = createSound();
 const flip = $<HTMLButtonElement>('#flip');
 flip.addEventListener('click', () => {
   state.flipTo = 1 - state.flipTo;
   flip.textContent = state.flipTo ? 'Hide the card' : 'Show the card';
   pulse(flip);
+  sound.card(!!state.flipTo);
 });
 
 // The dye soaks in from the point where the pointer arrives, and drains towards where it leaves.
@@ -114,7 +116,6 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
   d.addEventListener('click', (e) => { if (e.target === d || (e.target as HTMLElement).closest('[data-close]')) close(); });
 }
 
-const sound = createSound();
 const soundButton = $<HTMLButtonElement>('#sound');
 soundButton.addEventListener('click', () => {
   const on = sound.toggle();
@@ -227,7 +228,7 @@ async function start() {
   };
 
   /* pointer */
-  const globeAt = scenes.indexOf(S.globe);
+  const globeAt = scenes.indexOf(S.globe), floodAt = scenes.indexOf(S.flood), mazeAt = scenes.indexOf(S.mazeScene);
   let dragged = 0, grip = [0, 0];
   addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse' || state.studies) return;
@@ -348,7 +349,12 @@ async function start() {
     const flow = Math.min(1, Math.abs(state.at - was) / Math.max(dt, 1e-3) * 0.9);
     energy = Math.max(energy * Math.exp(-dt * 2.5), flow);
     poured *= Math.exp(-dt * 3);
-    sound.level(Math.min(1, Math.max(flow, poured * 0.6, P.speed * P.on * 0.12, state.burst.t < 0.6 ? 0.35 : 0)), Math.max(energy, P.speed * P.on * 0.4), dt);
+    const close = (k: number) => clamp(1.15 - Math.abs(state.at - k) * 1.8);
+    sound.level({
+      grains: Math.min(1, Math.max(flow, poured * 0.6, state.burst.t < 0.6 ? 0.35 : 0)), stir: P.on && !state.studies ? Math.min(1, P.speed * 1.4) : 0,
+      flood: close(floodAt), globe: close(globeAt),
+    }, dt);
+    if (!still.matches) { const dot = bitten(); if (dot && !simOnly && !paused) sound.bite(close(mazeAt), dot === 2); }
   };
 
   let running = true;
