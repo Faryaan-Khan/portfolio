@@ -270,7 +270,7 @@ async function start() {
     if ((D.t -= dt) < 0) state.drip = { x: Math.random(), y: Math.random(), r: 0.05 + Math.random() * 0.09, t: 2.2 };
     const touch = {
       hand: [...on(P.x, P.y), ...hand], drop: [...on(state.burst.x, state.burst.y), state.burst.t, state.burst.t < 2 ? 9 : 0],
-      drip: [D.x, D.y, D.r, D.t > 1.4 ? 0.9 : 0], stir: 0.1 + energy * 0.35,
+      drip: [D.x, D.y, D.r, D.t > 1.4 ? 0.9 : 0], stir: 0.1 + energy * 0.2,
     };
     const near = words[edge > 0.5 ? j : i].getBoundingClientRect();
     const calm = [(near.left + near.width / 2) / W, 1 - (near.top + near.height / 2) / H, near.width / 2 / W, near.height / 2 / H];
@@ -282,7 +282,7 @@ async function start() {
       cam: state.cam, level: state.level, flip: smooth(state.flip), lit: [1, 0.3, 0.1], still: still.matches, simOnly,
     };
     // After a gap, let the rice catch up before it is shown.
-    if (paused) for (let k = 0; k < 40; k++) engine.frame({ ...frame, simOnly: true });
+    if (paused) for (let k = 0; k < 40; k++) engine.frame({ ...frame, simOnly: true, touch: { ...touch, hand: [0, 0, 0, 0], stir: 0.1 } });
     engine.frame(frame);
     drawLabels(edge > 0.5 ? j : i, edge > 0.5 ? b.mat : a.mat, edge > 0.5 ? clamp((edge - 0.86) * 7) : clamp(1 - edge * 7));
 
