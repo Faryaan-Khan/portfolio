@@ -350,9 +350,13 @@ async function start() {
     energy = Math.max(energy * Math.exp(-dt * 2.5), flow);
     poured *= Math.exp(-dt * 3);
     const close = (k: number) => clamp(1.15 - Math.abs(state.at - k) * 1.8);
+    // Is the pointer on the rice, or on open cloth?
+    const at = edge > 0.5 ? b.mat : a.mat, shape = scenes[showing], size = Math.hypot(at[0], at[1], at[2]);
+    const overRice = Math.abs(P.x + state.cam[0] - at[12]) < shape.w * size && Math.abs(P.y + state.cam[1] - at[13]) < shape.h * size;
     sound.level({
-      grains: Math.min(1, Math.max(flow, poured * 0.6, state.burst.t < 0.6 ? 0.35 : 0)), stir: P.on && !state.studies ? Math.min(1, P.speed * 1.4) : 0,
-      flood: close(floodAt), globe: close(globeAt),
+      grains: Math.min(1, Math.max(flow, poured * 0.6, state.burst.t < 0.6 && overRice ? 0.35 : 0)),
+      stir: state.studies ? 0 : Math.min(1, Math.hypot(...hand) * 2.2), overRice,
+      flood: close(floodAt), globe: close(globeAt), maze: close(mazeAt),
     }, dt);
     if (!still.matches) { const dot = bitten(); if (dot && !simOnly && !paused) sound.bite(close(mazeAt), dot === 2); }
   };

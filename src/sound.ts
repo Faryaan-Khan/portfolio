@@ -8,20 +8,24 @@ import rainUrl from './sounds/rain.m4a';
 import riceUrl from './sounds/rice.m4a';
 import swirlUrl from './sounds/swirl.m4a';
 import thunderUrl from './sounds/thunder.m4a';
+import whale1 from './sounds/whale1.m4a';
+import whale2 from './sounds/whale2.m4a';
+import whale3 from './sounds/whale3.m4a';
 
 /**
- * A slow, deep underwater bed that stays far in the background, with rice on top while grains travel and a soft swirl
- * when the pointer stirs the water. Three projects add something of their own while they are on screen.
+ * A slow, deep underwater bed that stays far in the background, with rice on top while grains travel. A moving
+ * pointer brushes the rice when it is over the rice, and swirls the water when it is not: one or the other, never both.
+ * Now and then a whale calls from far off, but only while nothing else is sounding.
  */
 const EXTRA = 0.25; // each loop file repeats this many seconds of itself at both ends, so its seam falls inside the file
 
-/** What the page is doing, each from 0 to 1. The last two say how close that project is. */
-export interface Scene { grains: number; stir: number; flood: number; globe: number }
+/** What the page is doing, each from 0 to 1. The last three say how close that project is. */
+export interface Scene { grains: number; stir: number; overRice: boolean; flood: number; globe: number; maze: number }
 
 export function createSound() {
   let ctx: AudioContext | undefined, master!: GainNode, room!: ConvolverNode, soft!: BiquadFilterNode;
   const loops: Record<string, GainNode | undefined> = {}, shots: Record<string, AudioBuffer | undefined> = {};
-  let on = false, moving = 0, stirred = 0, stop = 0, storm = 0, flight = 0, chimed = false, bite = false;
+  let on = false, moving = 0, brush = 0, swirl = 0, whale = 9, lastWhale = 0, stop = 0, storm = 0, flight = 0, chimed = false, bite = false;
   let playing: { name: string; gain: GainNode; source: AudioBufferSourceNode }[] = [];
 
   const build = () => {
@@ -43,8 +47,8 @@ export function createSound() {
       s.connect(g); g.connect(master); if (!dry) g.connect(room); s.start(0, EXTRA);
       loops[name] = g;
     }).catch(missing);
-    loop('deep', deepUrl, 40, true); loop('rice', riceUrl, 8); loop('swirl', swirlUrl, 12); loop('rain', rainUrl, 12, true);
-    for (const [name, url] of Object.entries({ drop: dropUrl, card: cardUrl, flip: flipUrl, thunder: thunderUrl, jet: jetUrl, chime: chimeUrl }))
+    loop('deep', deepUrl, 40, true); loop('rice', riceUrl, 8); loop('swirl', swirlUrl, 12, true); loop('rain', rainUrl, 12, true);
+    for (const [name, url] of Object.entries({ drop: dropUrl, card: cardUrl, flip: flipUrl, thunder: thunderUrl, jet: jetUrl, chime: chimeUrl, whale1, whale2, whale3 }))
       load(url).then((b) => { shots[name] = b; }).catch(missing);
   };
   document.addEventListener('visibilitychange', () => { if (on && ctx) document.hidden ? ctx.suspend() : ctx.resume(); });
@@ -94,14 +98,24 @@ export function createSound() {
       const now = ctx.currentTime, to = (name: string, volume: number, ease: number) => loops[name]?.gain.setTargetAtTime(volume, now, ease);
       const follow = (x: number, goal: number, up: number, down: number) => x + (goal - x) * (1 - Math.exp(-dt / (goal > x ? up : down)));
       moving = follow(moving, s.grains, 0.3, 0.9);
-      stirred = follow(stirred, s.stir, 0.35, 1.3); // slow both ways, so it swells like water and never tracks the hand
-      to('deep', 0.5 - s.flood * 0.18, 1.2); to('rice', moving * 0.58, 0.2); to('swirl', stirred * 0.5, 0.3); to('rain', s.flood * 0.48, 0.6);
+      // The pointer's sound starts and stops with the pointer.
+      brush = follow(brush, s.overRice ? s.stir : 0, 0.06, 0.1);
+      swirl = follow(swirl, s.overRice ? 0 : s.stir * (1 - moving), 0.06, 0.1);
+      const busy = Math.max(s.flood, s.globe, s.maze), scrolled = moving * 0.58, brushed = brush * 0.3;
+      to('deep', (0.5 - s.flood * 0.2) * (1 - moving * 0.3), 0.8);
+      to('rice', Math.max(scrolled, brushed), scrolled > brushed ? 0.2 : 0.05);
+      to('swirl', swirl * (0.45 - busy * 0.2), 0.05); to('rain', s.flood * 0.48, 0.6);
 
+      if (busy > 0.2) hush('whale1', 'whale2', 'whale3');
+      if ((whale -= dt) < 0 && busy < 0.05 && moving < 0.05 && s.stir < 0.05 && !playing.length) {
+        lastWhale = (lastWhale + 1 + Math.floor(Math.random() * 2)) % 3; // never the same call twice running
+        shot(`whale${lastWhale + 1}`, 0.36, 0.86 + Math.random() * 0.16); whale = 38 + Math.random() * 27;
+      }
       if (s.flood > 0.6) { if ((storm -= dt) < 0 && shots.thunder) { shot('thunder', 0.22 + Math.random() * 0.1, 0.85 + Math.random() * 0.25); storm = 13 + Math.random() * 10; } }
       else { storm = Math.max(storm, 2.5); if (s.flood < 0.2) hush('thunder'); }
       if (s.globe > 0.6) {
         if (!chimed && shots.chime) { chimed = true; shot('chime', 0.22); flight = 3.5; }
-        if ((flight -= dt) < 0 && shots.jet) { shot('jet', 0.24, 0.9 + Math.random() * 0.2); flight = 19 + Math.random() * 8; }
+        if ((flight -= dt) < 0 && shots.jet) { shot('jet', 0.24, 0.9 + Math.random() * 0.2); flight = 28 + Math.random() * 12; }
       } else if (s.globe < 0.2) { chimed = false; hush('chime', 'jet'); }
     },
   };
