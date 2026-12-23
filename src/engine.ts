@@ -1,4 +1,4 @@
-import { FULLSCREEN, SIM, GRAIN_VS, GRAIN_FS, SHADOW_VS, SHADOW_FS } from './shaders';
+import { FULLSCREEN, SIM, DRESS, LIGHTING, GRAIN_VS, GRAIN_FS, SHADOW_VS, SHADOW_FS } from './shaders';
 import { Cloth, type Touch } from './cloth';
 import { lightView, mul, perspective, translate, type Mat } from './math';
 
@@ -34,9 +34,10 @@ export class Engine {
   readonly rows: number;
   vp: Mat = new Float32Array(16);
   view: [number, number] = [1, 1];
-  private sim: Program; private grain: Program; private shadow: Program; private cloth: Cloth;
+  private sim: Program; private dress: Program; private lighting: Program; private grain: Program; private shadow: Program; private cloth: Cloth;
   private state: { fbo: WebGLFramebuffer; pos: WebGLTexture; vel: WebGLTexture }[] = [];
   private flipState = 0;
+  private worn: { fbo: WebGLFramebuffer; axis: WebGLTexture; col: WebGLTexture }; private lit: { fbo: WebGLFramebuffer; tex: WebGLTexture };
   private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private shadowSize = 0;
 
@@ -48,6 +49,8 @@ export class Engine {
     if (!full && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('Float render targets are not available');
     this.rows = Math.ceil(count / WIDTH);
     this.sim = this.program(FULLSCREEN, SIM);
+    this.dress = this.program(FULLSCREEN, DRESS);
+    this.lighting = this.program(FULLSCREEN, LIGHTING);
     this.grain = this.program(GRAIN_VS, GRAIN_FS);
     this.shadow = this.program(SHADOW_VS, SHADOW_FS);
     this.cloth = new Cloth(gl, (vs, fs) => this.program(vs, fs));
@@ -68,15 +71,23 @@ export class Engine {
     for (let i = 0; i < 2; i++) {
       const pos = this.texture(fmt, gl.RGBA, gl.FLOAT, WIDTH, this.rows, start);
       const vel = this.texture(fmt, gl.RGBA, gl.FLOAT, WIDTH, this.rows, new Float32Array(start.length));
-      const fbo = gl.createFramebuffer()!;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pos, 0);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, vel, 0);
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      const fbo = this.framebuffer(pos, vel);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Simulation buffer is incomplete');
       this.state.push({ fbo, pos, vel });
     }
+    const axis = this.texture(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, WIDTH, this.rows, null), col = this.texture(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, WIDTH, this.rows, null);
+    this.worn = { fbo: this.framebuffer(axis, col), axis, col };
+    const tex = this.texture(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, WIDTH, this.rows, null);
+    this.lit = { fbo: this.framebuffer(tex), tex };
     this.setShadowSize(shadowSize);
+  }
+
+  private framebuffer(...textures: WebGLTexture[]) {
+    const gl = this.gl, fbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    textures.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
+    gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+    return fbo;
   }
 
   setShadowSize(size: number) {
@@ -127,21 +138,39 @@ export class Engine {
     const half = Math.max(this.view[0], this.view[1]) + 1.2;
     const light = lightView(LIGHT, half, 14);
 
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.worn.fbo);
+    gl.viewport(0, 0, WIDTH, this.rows);
+    const d = this.dress;
+    gl.useProgram(d.p);
+    this.bind(d, 'uPos', 0, s.pos); this.bind(d, 'uVel', 1, s.vel); this.bind(d, 'uColA', 2, f.a.tex.col); this.bind(d, 'uColB', 3, f.b.tex.col);
+    gl.uniform2f(d.u('uSize'), f.a.size, f.b.size); gl.uniform2f(d.u('uFlat'), f.a.flat, f.b.flat);
+    gl.uniform1i(d.u('uKindA'), f.a.kind); gl.uniform1i(d.u('uKindB'), f.b.kind);
+    gl.uniform1f(d.u('uTime'), f.time); gl.uniform1f(d.u('uLevel'), f.level); gl.uniform3fv(d.u('uLit'), f.lit);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
     gl.enable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
     gl.viewport(0, 0, this.shadowSize, this.shadowSize);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    const grains = (g: Program, vp: Mat, eye: number[], ortho: number) => {
+    const grains = (g: Program, vp: Mat, eye: number[], ortho: number, grow: number) => {
       gl.useProgram(g.p);
-      this.bind(g, 'uPos', 0, s.pos); this.bind(g, 'uVel', 1, s.vel);
+      this.bind(g, 'uPos', 0, s.pos); this.bind(g, 'uAxis', 1, this.worn.axis);
       gl.uniformMatrix4fv(g.u('uVP'), false, vp);
-      gl.uniform3fv(g.u('uEye'), eye); gl.uniform1f(g.u('uOrtho'), ortho);
-      gl.uniform2f(g.u('uSize'), f.a.size, f.b.size); gl.uniform2f(g.u('uFlat'), f.a.flat, f.b.flat);
+      gl.uniform3fv(g.u('uEye'), eye); gl.uniform1f(g.u('uOrtho'), ortho); gl.uniform1f(g.u('uGrow'), grow);
     };
-    grains(this.shadow, light, LIGHT, 1);
     // Half the grains, a little larger, cast the same shadow for half the work.
-    gl.uniform2f(this.shadow.u('uSize'), f.a.size * 1.22, f.b.size * 1.22);
+    grains(this.shadow, light, LIGHT, 1, 1.22);
     gl.drawElements(gl.TRIANGLES, (this.count >> 1) * 6, gl.UNSIGNED_INT, 0);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.lit.fbo);
+    gl.viewport(0, 0, WIDTH, this.rows);
+    const n = this.lighting;
+    gl.useProgram(n.p);
+    this.bind(n, 'uPos', 0, s.pos); this.bind(n, 'uAxis', 1, this.worn.axis); this.bind(n, 'uShadow', 2, this.shadowTex);
+    gl.uniformMatrix4fv(n.u('uLightVP'), false, light); gl.uniform1f(n.u('uTexel'), 1.1 / this.shadowSize); gl.uniform3fv(n.u('uLight'), LIGHT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const [w, h] = [this.canvas.width, this.canvas.height];
     this.cloth.castShadow(f, w, h, this.view, CAMERA_Z, light, this.shadowTex);
@@ -152,13 +181,9 @@ export class Engine {
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     this.vp = mul(perspective(FOV, w / h, 1, 40), translate(-f.cam[0], -f.cam[1], -CAMERA_Z));
     const p = this.grain;
-    grains(p, this.vp, [f.cam[0], f.cam[1], CAMERA_Z], 0);
-    this.bind(p, 'uShadow', 2, this.shadowTex);
-    this.bind(p, 'uColA', 3, f.a.tex.col); this.bind(p, 'uColB', 4, f.b.tex.col);
-    gl.uniform1i(p.u('uKindA'), f.a.kind); gl.uniform1i(p.u('uKindB'), f.b.kind);
-    gl.uniform1f(p.u('uTime'), f.time); gl.uniform1f(p.u('uLevel'), f.level); gl.uniform3fv(p.u('uLit'), f.lit);
-    gl.uniformMatrix4fv(p.u('uLightVP'), false, light);
-    gl.uniform1f(p.u('uTexel'), 1.1 / this.shadowSize); gl.uniform3fv(p.u('uLight'), LIGHT);
+    grains(p, this.vp, [f.cam[0], f.cam[1], CAMERA_Z], 0, 1);
+    this.bind(p, 'uCol', 2, this.worn.col); this.bind(p, 'uShade', 3, this.lit.tex);
+    gl.uniform3fv(p.u('uLight'), LIGHT);
     const k = f.edge;
     gl.uniform3fv(p.u('uBounce'), f.dyeA.ground.map((c, i) => (c * (1 - k) + f.dyeB.ground[i] * k) ** 2));
     gl.drawElements(gl.TRIANGLES, this.count * 6, gl.UNSIGNED_INT, 0);

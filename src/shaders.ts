@@ -84,71 +84,82 @@ void main(){
   oPos = vec4(p,m); oVel = vec4(v,0.);
 }`;
 
-const GRAIN_VERTEX = `#version 300 es
+/** Everything about a grain that its four corners share is worked out here, once per grain. */
+export const DRESS = `#version 300 es
 precision highp float; precision highp int;
-#define GRAIN (gl_VertexID >> 2)   // four corners each, drawn in one call: much faster than tiny instances
-uniform sampler2D uPos, uVel;
-uniform mat4 uVP;
-uniform vec3 uEye;       // xyz of the camera, or the light direction when uOrtho is 1
-uniform float uOrtho;
-uniform vec2 uSize;      // grain half-length for scene A and B
-uniform vec2 uFlat;
+layout(location=0) out vec4 oAxis;  // direction and half-length
+layout(location=1) out vec4 oCol;
+uniform sampler2D uPos, uVel, uColA, uColB;
+uniform vec2 uSize, uFlat;          // grain half-length and flatness for scene A and B
+uniform int uKindA, uKindB; uniform float uTime, uLevel; uniform vec3 uLit;
 float h1(float n){ return fract(sin(n)*43758.5453); }
-vec4 gPos; vec3 gAxis; float gSeed;
-vec2 grain(out vec3 side, out vec3 up, out vec3 view){
-  ivec2 c = ivec2(GRAIN % 512, GRAIN / 512);
-  gPos = texelFetch(uPos,c,0); vec3 v = texelFetch(uVel,c,0).xyz;
-  float n = float(GRAIN);
-  gSeed = h1(n*.0137+1.);
-  float th = h1(n*.0173+2.)*6.28318, z = h1(n*.0119+5.)*2.-1.;
-  z *= 1. - .8*mix(uFlat.x,uFlat.y,gPos.w);
-  gAxis = normalize(vec3(cos(th),sin(th),z));
-  float s = length(v);
-  gAxis = normalize(mix(gAxis, v/max(s,1e-3), .85*smoothstep(.6,4.,s)) + 1e-4);
-  view = uOrtho > .5 ? uEye : normalize(uEye - gPos.xyz);
-  side = normalize(cross(gAxis,view)+1e-5); up = cross(view,side);
-  float L = mix(uSize.x,uSize.y,gPos.w)*(.8+.45*gSeed), R = L*.36;
-  return vec2(R, mix(R,L,abs(dot(gAxis,up))));
-}
-const vec2 Q[4] = vec2[4](vec2(-1,-1),vec2(1,-1),vec2(-1,1),vec2(1,1));`;
-
-export const GRAIN_VS = `${GRAIN_VERTEX}
-precision highp sampler2DShadow;
-uniform sampler2DShadow uShadow; uniform float uTexel;
-uniform sampler2D uColA, uColB;
-uniform int uKindA, uKindB;
-uniform float uTime, uLevel;
-uniform vec3 uLit;
-uniform mat4 uLightVP;
-out vec2 q; flat out vec3 vCol; flat out vec3 vS; flat out vec3 vU; flat out vec3 vV; out float vShade; flat out float vRatio;
-float lit(float a){ return a > .1 ? smoothstep(-.02,.02, a - uLevel + .1 + (fract(float(GRAIN)*.61803)-.5)*.17) : 0.; }
-vec4 tint(int kind, vec4 c, out float size){
+float lit(float a, int id){ return a > .1 ? smoothstep(-.02,.02, a - uLevel + .1 + (fract(float(id)*.61803)-.5)*.17) : 0.; }
+vec4 tint(int kind, vec4 c, int id, out float size){
   size = 1.;
-  if (kind == 1) { float k = lit(c.a); c.rgb = mix(c.rgb,uLit,k); size = 1. + .45*k; }
+  if (kind == 1) { float k = lit(c.a,id); c.rgb = mix(c.rgb,uLit,k); size = 1. + .45*k; }
   if (kind == 5 && c.a > 0.) size = .35 + 1.5*smoothstep(.55,1.,fract(c.a*3.-uTime*.35));
   if (kind == 3 && c.a > 0.) { float t = fract(c.a+uTime*.09); size = sin(t*3.14159)*(1.-t*.5); }
   return c;
 }
 void main(){
-  vec3 s,u,w; vec2 r = grain(s,u,w);
-  ivec2 c = ivec2(GRAIN % 512, GRAIN / 512);
+  ivec2 c = ivec2(gl_FragCoord.xy); int id = c.x + c.y*512; float n = float(id);
+  float m = texelFetch(uPos,c,0).w; vec3 v = texelFetch(uVel,c,0).xyz;
+  float seed = h1(n*.0137+1.), th = h1(n*.0173+2.)*6.28318, z = h1(n*.0119+5.)*2.-1.;
+  z *= 1. - .8*mix(uFlat.x,uFlat.y,m);
+  vec3 axis = normalize(vec3(cos(th),sin(th),z));
+  float s = length(v);
+  axis = normalize(mix(axis, v/max(s,1e-3), .85*smoothstep(.6,4.,s)) + 1e-4);
   float za, zb;
-  vec4 ca = tint(uKindA,texelFetch(uColA,c,0),za), cb = tint(uKindB,texelFetch(uColB,c,0),zb);
-  r *= mix(za,zb,gPos.w);
-  q = Q[gl_VertexID & 3]; vS=s; vU=u; vV=w; vRatio = r.x/r.y;
-  vec3 col = mix(ca.rgb,cb.rgb,gPos.w); col *= col;      // to linear, near enough
-  vCol = col*(.86+.22*gSeed);
-  vec3 p = gPos.xyz + s*q.x*r.x + u*q.y*r.y;
-  vec4 l = uLightVP*vec4(p + w*r.x,1.); l.xyz = l.xyz*.5+.5;
-  // Looked up per corner: grains are small, and this is far cheaper than per pixel.
-  vShade = .25*(texture(uShadow, l.xyz - vec3( uTexel, uTexel*.4,.0016)) + texture(uShadow, l.xyz - vec3(-uTexel*.4, uTexel,.0016))
-              + texture(uShadow, l.xyz - vec3(-uTexel,-uTexel*.4,.0016)) + texture(uShadow, l.xyz - vec3( uTexel*.4,-uTexel,.0016)));
-  gl_Position = uVP*vec4(p,1.);
+  vec4 ca = tint(uKindA,texelFetch(uColA,c,0),id,za), cb = tint(uKindB,texelFetch(uColB,c,0),id,zb);
+  oAxis = vec4(axis, mix(uSize.x,uSize.y,m)*(.8+.45*seed)*mix(za,zb,m));
+  oCol = vec4(mix(ca.rgb,cb.rgb,m)*sqrt(.86+.22*seed), 1.);
+}`;
+
+/** How much light reaches each grain. */
+export const LIGHTING = `#version 300 es
+precision highp float; precision highp sampler2DShadow;
+uniform sampler2D uPos, uAxis; uniform sampler2DShadow uShadow; uniform mat4 uLightVP; uniform float uTexel; uniform vec3 uLight;
+out vec4 o;
+void main(){
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  vec3 l = (uLightVP*vec4(texelFetch(uPos,c,0).xyz + uLight*texelFetch(uAxis,c,0).w*.36,1.)).xyz*.5+.5;
+  float s = 0.;
+  for (int i=0;i<8;i++){ float a = float(i)*2.39996, r = sqrt((float(i)+.5)/8.)*1.6; s += texture(uShadow, l - vec3(vec2(cos(a),sin(a))*r*uTexel,.0016)); }
+  o = vec4(s/8.,0.,0.,1.);
+}`;
+
+const GRAIN_VERTEX = `#version 300 es
+precision highp float; precision highp int;
+#define GRAIN (gl_VertexID >> 2)   // four corners each, all in one call
+uniform sampler2D uPos, uAxis;
+uniform mat4 uVP;
+uniform vec3 uEye;       // xyz of the camera, or the light direction when uOrtho is 1
+uniform float uOrtho, uGrow;
+const vec2 Q[4] = vec2[4](vec2(-1,-1),vec2(1,-1),vec2(-1,1),vec2(1,1));
+vec3 side, up, view; vec2 r, corner; ivec2 cell;
+vec3 place(){
+  cell = ivec2(GRAIN % 512, GRAIN / 512); corner = Q[gl_VertexID & 3];
+  vec3 p = texelFetch(uPos,cell,0).xyz; vec4 a = texelFetch(uAxis,cell,0);
+  view = uOrtho > .5 ? uEye : normalize(uEye - p);
+  side = normalize(cross(a.xyz,view)+1e-5); up = cross(view,side);
+  float L = a.w*uGrow, R = L*.36;
+  r = vec2(R, mix(R,L,abs(dot(a.xyz,up))));
+  return p + side*corner.x*r.x + up*corner.y*r.y;
+}`;
+
+export const GRAIN_VS = `${GRAIN_VERTEX}
+uniform sampler2D uCol, uShade;
+out vec2 q; flat out vec3 vCol; flat out vec3 vS; flat out vec3 vU; flat out vec3 vV; flat out float vShade; flat out float vRatio;
+void main(){
+  gl_Position = uVP*vec4(place(),1.);
+  q = corner; vS = side; vU = up; vV = view; vRatio = r.x/max(r.y,1e-6);
+  vec3 c = texelFetch(uCol,cell,0).rgb; vCol = c*c;      // to linear, near enough
+  vShade = texelFetch(uShade,cell,0).r;
 }`;
 
 export const GRAIN_FS = `#version 300 es
 precision highp float;
-in vec2 q; flat in vec3 vCol; flat in vec3 vS; flat in vec3 vU; flat in vec3 vV; in float vShade; flat in float vRatio;
+in vec2 q; flat in vec3 vCol; flat in vec3 vS; flat in vec3 vU; flat in vec3 vV; flat in float vShade; flat in float vRatio;
 uniform vec3 uLight, uBounce;
 out vec4 o;
 void main(){
@@ -166,7 +177,6 @@ void main(){
 
 export const SHADOW_VS = `${GRAIN_VERTEX}
 out vec2 q;
-void main(){ vec3 s,u,w; vec2 r = grain(s,u,w); q = Q[gl_VertexID & 3];
-  gl_Position = uVP*vec4(gPos.xyz + s*q.x*r.x + u*q.y*r.y,1.); }`;
+void main(){ gl_Position = uVP*vec4(place(),1.); q = corner; }`;
 export const SHADOW_FS = `#version 300 es
 precision mediump float; in vec2 q; void main(){ if (dot(q,q) > 1.) discard; }`;
