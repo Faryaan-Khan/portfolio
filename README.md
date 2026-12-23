@@ -21,7 +21,7 @@ project and become the next.
 
 | | |
 | --- | --- |
-| ![Peninsular Malaysia in rice, taller where the basket costs more](docs/screenshots/v0.2.3/nasi-lemak-index.jpg) | ![Rice pouring from the DodoFare globe into the OfferLens heaps](docs/screenshots/v0.2.3/transition.jpg) |
+| ![Peninsular Malaysia in rice, taller where the basket costs more](docs/screenshots/v0.2.3/nasi-lemak-index.jpg) | ![Rice leaving the flood model to form the DodoFare globe](docs/screenshots/v0.2.3/transition.jpg) |
 | ![Alor Setar under flood water](docs/screenshots/v0.2.3/banjir-alert.jpg) | ![A steaming bowl for Hawker Ordering](docs/screenshots/v0.2.3/hawker-ordering.jpg) |
 
 ## What the rice shows
