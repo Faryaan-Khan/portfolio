@@ -1,0 +1,47 @@
+float h1(float a,float b,float c){ return noise("cell",point(a*1.37+.5,b*2.11+.5,c*3.71+.5)); }
+shader facade(point uv=point(0,0,0), float seed=0, float kind=0, float height=50, float tier=0,
+  output color Emit=0, output color Base=0, output float Rough=.3, output float Metal=0)
+{
+  float pu=uv[0], pv=uv[1];
+  if (kind<-.5) { Base=color(.035,.037,.042); Rough=.3; Emit=0; return; }
+  color warm=color(1,.62,.30), neutral=color(1,.86,.66), cool=color(.78,.90,1);
+  if (kind>8.5) { // Petronas: steel bullnose bands washed by floodlights, white strip windows
+    float fh=4.0, f=floor(pv/fh), y=pv/fh-f; float b=floor(pu/1.35), x=pu/1.35-b;
+    float win=smoothstep(.02,.06,y)*(1-smoothstep(.50,.54,y))*smoothstep(.0,.1,x)*(1-smoothstep(.9,1,x));
+    float lit=h1(floor(b/3),f,seed)<.80?1:.42; float zone=noise("perlin",point(pu*.05,pv*.03,seed))*.5+.75;
+    float vz=pv-tier; float face=abs(dot(normalize(N),normalize(I)));
+    float wash=(.16+1.5*exp(-vz/16)+.30*exp(-max(0,height-pv)/5))*(.25+.95*pow(face,1.6));
+    color steel=color(.80,.90,1)*(.34+.5*pow(abs(sin(M_PI*clamp((y-.52)/.48,0,1))),.7))*wash;
+    Emit=mix(steel*.62, mix(neutral,cool,h1(b,f,seed+3))*.62*lit*zone*(.45+.55*face), win);
+    Base=color(.5,.52,.55); Rough=.28; Metal=.85; return;
+  }
+  if (kind>6.5 && kind<7.5) { // Merdeka 118: cool glass, brighter towards the crown
+    float fh=4.4, f=floor(pv/fh), y=pv/fh-f, b=floor(pu/1.5), x=pu/1.5-b; float win=smoothstep(.04,.08,x)*(1-smoothstep(.92,.96,x))*smoothstep(.22,.28,y)*(1-smoothstep(.93,.97,y));
+    float lit=h1(floor(b/5),f,seed)<.40?1:.07; float up=smoothstep(60,560,pv);
+    Emit=mix(cool,neutral,h1(b,f,seed+3)*.6)*win*lit*(.35+.5*h1(b,f,seed+8))+color(.30,.50,.90)*(.03+.26*up*up)*(.35+.65*mod(tier,2)); Base=color(.03,.04,.055); Rough=.1; Metal=.6; return;
+  }
+  if (kind>7.5) { Emit=color(.95,.97,1)*tier; Base=.6; return; }
+  float s1=cellnoise(seed+.5), s2=cellnoise(seed+17.5), s3=cellnoise(seed+41.5);
+  int office = kind>.5;
+  float fh=office?4.0:3.2, bw=office?1.5+1.5*s1:2.6+1.8*s1;
+  float f=floor(pv/fh), b=floor(pu/bw), y=pv/fh-f, x=pu/bw-b;
+  float mx=office?.04:.16, my=office?.30:.34;
+  float win=smoothstep(mx,mx+.03,x)*(1-smoothstep(1-mx-.03,1-mx,x))*smoothstep(my,my+.04,y)*(1-smoothstep(.93,.96,y));
+  float r=h1(b,f,seed), grp=h1(floor(b/(4+6*s2)),f,seed+7);
+  float p=office? (grp<.10+.26*s2 ? .92:.05) : .20+.26*s2;
+  float lit=r<p?1:0;
+  float bright=.12+1.5*pow(h1(b,f,seed+11),2.2);
+  float ceil_=.55+.9*smoothstep(.55,.95,y);
+  color tone=office?mix(neutral,cool,s3):mix(warm,mix(neutral,cool,h1(b,f,seed+5)*.8),h1(b,f,seed+9)*.75);
+  float curtain=office?1:(x<h1(b,f,seed+13)*.9?.35:1);
+  Emit=tone*lit*bright*ceil_*curtain*win*(office?.42:.85);
+  // floor slabs catch a little light; crowns and edges on some towers
+  if (height>95) {
+    float top=height-pv;
+    if (s2>.45 && top<5) Emit+=mix(color(.55,.75,1),color(1,.72,.4),step(.6,s3))*2.0*smoothstep(0,1,top)*(1-smoothstep(3,5,top));
+    if (s3>.72 && mod(pv,fh*8)<.7) Emit+=color(.7,.82,1)*.7;
+  }
+  if (pv<6) Emit+=mix(warm,neutral,s1)*(h1(floor(pu/5),0,seed)<.6?1.3:.1)*step(.8,pv)*(1-step(4.6,pv));
+  Base=office?color(.02,.028,.035):mix(color(.22,.21,.20),color(.10,.105,.12),s1)*(1-win*.85);
+  Rough=office?.12:mix(.75,.12,win); Metal=office?.55:0;
+}

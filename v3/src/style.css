@@ -1,0 +1,20 @@
+@import '@fontsource-variable/archivo/wdth.css';
+*{box-sizing:border-box;margin:0}
+html{background:#000;color:#e9e6e0;font-family:'Archivo Variable',Arial,sans-serif;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
+html::-webkit-scrollbar{display:none}
+body.locked{overflow:hidden}
+#view{position:fixed;inset:0;width:100vw;height:100lvh;display:block;touch-action:pan-y}
+#track{height:760vh}
+#bars{position:fixed;inset:0;pointer-events:none;z-index:2;border:solid #000;border-width:clamp(0px,calc((100vh - 100vw/2.2)/2),11vh) 0}
+.line{position:fixed;z-index:3;left:50%;bottom:max(3.2vh,min(4.6vh,calc((100vh - 100vw/2.2)/4 - .7em)));transform:translateX(-50%);width:min(92vw,60ch);text-align:center;font-size:clamp(15px,1.25vw,20px);line-height:1.35;text-wrap:balance;letter-spacing:.01em;opacity:0;pointer-events:none;text-shadow:0 0 14px #000,0 0 4px #000}
+#gate{position:fixed;inset:0;z-index:5;display:grid;place-items:center;text-align:center;background:#000;transition:opacity 1.6s ease}
+#gate.off{opacity:0;pointer-events:none}
+h1{font-size:clamp(26px,5vw,68px);font-weight:560;font-stretch:125%;text-transform:uppercase;letter-spacing:.02em;line-height:1}
+#load{margin-top:22px;color:#a39d92;font-size:15px;min-height:1.4em}
+#go{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:30px}#go[hidden]{display:none}
+button{font:inherit;font-size:15px;color:#0b0b0c;background:#d9c6a0;border:1px solid #d9c6a0;padding:13px 24px;cursor:pointer;min-height:46px;border-radius:2px;transition:background .2s,color .2s}
+button:hover{background:#f1e2c2}button.plain,#mute{background:transparent;color:#d9c6a0;border-color:#5f5646}button.plain:hover,#mute:hover{color:#fff;border-color:#d9c6a0;background:transparent}
+button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#mute{position:fixed;z-index:4;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));min-height:44px;padding:0 14px;border-color:transparent;background:#0006;font-size:13px}
+#mute[hidden]{display:none}
+#gate small{position:absolute;left:16px;right:16px;bottom:18px;color:#8f897f;font-size:13px}

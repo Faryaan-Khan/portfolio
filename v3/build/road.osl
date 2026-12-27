@@ -1,0 +1,8 @@
+shader road(point uv=point(0,0,0), float width=10, float seed=0, output color Emit=0)
+{
+  float x=uv[0], y=uv[1]/width; float lane=floor(y*4); float ly=y*4-lane; float dir=lane<2?0:1;
+  float c=floor(x/16), px=x/16-c; float r=noise("cell",point(c+.5,lane+.5,seed*7+.5));
+  float d=length(point((px-.5)*16,(ly-.5)*width/4,0));
+  float on=r<.45?1:0;
+  Emit=color(1,.55,.22)*.045+on*(dir>.5?color(1,.93,.82)*3.2:color(1,.05,.02)*2.2)*exp(-d*d*.35);
+}
